@@ -1,0 +1,6 @@
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: #f3efe8;
+  color: #3b3a36;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}

@@ -1,0 +1,121 @@
+# Fidget toys: v1 spec
+
+A calm, grown-up digital toy box. Interactive 3D fidget toys to play with and unwind. Inspired by [plop.toys](https://plop.toys/), but modest and simple rather than kiddy.
+
+Status: planned. Nothing built yet.
+
+## Principles
+
+- **Pure play.** No goals, levels, scores, timers or unlocks.
+- **Objects, not characters.** No faces, mascots or cartoon styling.
+- **Calm design object.** Think a Muji or Teenage Engineering product shot, not a toy app.
+- **Touch first.** Designed for a finger on a phone. Mouse on desktop is a good second.
+- **Faked but convincing.** The feel matters, not physical accuracy. No real soft-body simulation.
+
+## Look and feel
+
+- **Style:** soft and stylised, with rounded forms and gentle lighting.
+- **Materials:** matte and slightly soft, not candy gloss. The glossy slime texture is the one exception.
+- **Palette:** muted, with one soft accent per toy, such as sage, clay, oat or dusty blue.
+- **Backdrop:** warm off-white studio, slightly tinted per toy, with a soft contact shadow under the toy.
+- **UI:** as little as possible. Thin icons, small type, good contrast.
+- **Name:** a one-word lowercase working name for now (for example "still", "fidget" or "squish"). Decide the final name later.
+- **Copy:** calm and plain, for example "press, pull, pop." No exclamation marks.
+
+## Layout
+
+- One toy fills the screen, centred.
+- A small, quiet dock at the bottom holds three toy icons for switching.
+- The sound toggle sits in a corner.
+- Switching toys is a short, soft transition.
+
+## Toys
+
+### Slime
+
+One toy with three textures, switched with three small swatches just above the dock. The swatches only show on the slime screen. Switching morphs the slime from one texture to the next rather than cutting.
+
+| Texture | Feel | Sound |
+|---|---|---|
+| Glossy | Stretchy, jiggly, slow to settle | Wet, sticky squish |
+| Butter | Spreads smoothly, soft and matte | Soft, muted squish |
+| Crunchy ("cracked butter") | Firmer, crackles under pressure | Crackle and crunch |
+
+Interactions:
+- Press and hold: your finger sinks in.
+- Drag: stretches and pulls the slime.
+- Quick tap: pokes it.
+
+Each texture changes how the slime deforms, how fast it settles back, and its sound. No folding or kneading simulation.
+
+### Pop-it
+
+- One shape, a rounded square or circle grid, in a muted colour.
+- Tap a bubble to pop it. Drag across bubbles to pop several at once.
+- When every bubble is popped, it flips over automatically with a soft animation, so you can pop the other side.
+
+### Spinner
+
+- Flick to spin. It keeps its momentum and slows down naturally over 30 to 60 seconds.
+- Tap to stop it. Flick again to add speed.
+- Optional subtle motion-blur trail.
+- A small RPM readout in thin type.
+
+## Sound
+
+- Sound is a core feature, not polish.
+- Muted by default, with one clear "sound on" control.
+- Toy sounds only. No music in v1.
+- CC0 (Freesound) or licensed samples for v1. Each play varies pitch and volume slightly so nothing sounds repetitive.
+- Haptics: none in v1. iOS Safari doesn't support web vibration.
+
+## First use
+
+- A one-line hint under each toy in thin type (for example "press and pull").
+- It fades after your first touch on that toy and never returns.
+
+## Saved between visits
+
+Stored in localStorage:
+- The last toy used.
+- Sound on or off.
+- Slime texture.
+
+The pop-it starts fresh every visit. A fresh sheet is part of the fun.
+
+## Accessibility
+
+- Respect `prefers-reduced-motion`. Keep the interactions, but calm the camera moves and transitions.
+- Keyboard on desktop: 1/2/3 or arrow keys switch toys. Space spins the spinner or pops the next bubble.
+- Good contrast on all UI.
+
+## Performance
+
+- Target 60fps on an iPhone from about 3 years ago and on mid-range Android.
+- Lower the pixel ratio and use simpler shading on weak GPUs.
+- Stop rendering when nothing is moving or the tab is hidden, to save battery. People may leave it open.
+
+## Tech
+
+- Vite + React
+- React Three Fiber + drei
+- Custom shaders for slime deformation
+- Howler or the Web Audio API for sound
+- Static hosting on Vercel
+
+## Scope
+
+**v1**
+- Three toys: slime (three textures), pop-it, spinner
+- Sound
+- Dock
+- First-use hints
+- Saved state
+- Deploy to Vercel
+
+**Later**
+- More toys: stress ball, infinity cube, clicker
+- Colour choices for toys
+- Optional soft rain or room-tone ambience
+- Install to the home screen as a PWA
+- Sounds you record yourself
