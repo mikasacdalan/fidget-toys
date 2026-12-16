@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest'
+import { allPopped, bubblePosition, createGrid, flip, nextUnpopped, pop } from './popGrid'
+
+describe('popGrid', () => {
+  it('starts with nothing popped on side 0', () => {
+    const g = createGrid(5, 5)
+    expect(g.popped).toHaveLength(25)
+    expect(g.popped.every((p) => !p)).toBe(true)
+    expect(g.side).toBe(0)
+  })
+
+  it('pops one bubble without changing the original', () => {
+    const g = createGrid(2, 2)
+    const next = pop(g, 3)
+    expect(next.popped).toEqual([false, false, false, true])
+    expect(g.popped).toEqual([false, false, false, false])
+  })
+
+  it('returns the same grid for an already popped or out-of-range bubble', () => {
+    const g = pop(createGrid(2, 2), 0)
+    expect(pop(g, 0)).toBe(g)
+    expect(pop(g, 99)).toBe(g)
+    expect(pop(g, -1)).toBe(g)
+  })
+
+  it('knows when all are popped', () => {
+    let g = createGrid(1, 2)
+    g = pop(g, 0)
+    expect(allPopped(g)).toBe(false)
+    g = pop(g, 1)
+    expect(allPopped(g)).toBe(true)
+  })
+
+  it('flip gives a fresh grid on the other side', () => {
+    const g = flip(pop(pop(createGrid(1, 2), 0), 1))
+    expect(g.side).toBe(1)
+    expect(g.popped).toEqual([false, false])
+    expect(flip(g).side).toBe(0)
+  })
+
+  it('finds the next unpopped bubble', () => {
+    const g = pop(createGrid(1, 3), 0)
+    expect(nextUnpopped(g)).toBe(1)
+    expect(nextUnpopped(pop(pop(g, 1), 2))).toBe(-1)
+  })
+
+  it('centres bubble positions on the origin', () => {
+    const g = createGrid(5, 5)
+    expect(bubblePosition(g, 12, 0.6)).toEqual([0, 0])
+    expect(bubblePosition(g, 0, 0.6)).toEqual([-1.2, -1.2])
+    const [x, z] = bubblePosition(g, 24, 0.6)
+    expect(x).toBeCloseTo(1.2)
+    expect(z).toBeCloseTo(1.2)
+  })
+})
