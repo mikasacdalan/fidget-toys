@@ -14,8 +14,13 @@ Status: planned. Nothing built yet.
 
 ## Look and feel
 
-- **Style:** soft and stylised, with rounded forms and gentle lighting.
-- **Materials:** matte and slightly soft, not candy gloss. The glossy slime texture is the one exception.
+- **Style:** realistic but calm. Real-looking materials, rounded forms and soft studio lighting with gentle reflections. Detail comes from the materials, not from busy decoration. (Reference: a realistic WebGL candy with see-through cellophane.)
+- **Materials:**
+  - Glossy slime: see-through jelly. Light bends through it and is tinted by its colour.
+  - Butter slime: opaque, soft and matte.
+  - Crunchy slime: half see-through, with a bumpy surface.
+  - Pop-it: soft-touch silicone with a faint sheen.
+  - Spinner: anodised metal body, polished chrome weights, ceramic centre cap.
 - **Palette:** muted, with one soft accent per toy, such as sage, clay, oat or dusty blue.
 - **Backdrop:** warm off-white studio, slightly tinted per toy, with a soft contact shadow under the toy.
 - **UI:** as little as possible. Thin icons, small type, good contrast.
@@ -92,7 +97,7 @@ The pop-it starts fresh every visit. A fresh sheet is part of the fun.
 ## Performance
 
 - Target 60fps on an iPhone from about 3 years ago and on mid-range Android.
-- Lower the pixel ratio and use simpler shading on weak GPUs.
+- Lower the pixel ratio and use simpler shading on weak GPUs. If the frame rate drops, glossy slime gives up its see-through effect and stays shiny.
 - Stop rendering when nothing is moving or the tab is hidden, to save battery. People may leave it open.
 
 ## Tech

@@ -1134,15 +1134,20 @@ type LiveState = {
   rpm: number
   /** Increments on each keyboard primary action; toys react to changes. */
   primaryTick: number
+  /** Set when the frame rate drops; heavy effects (slime see-through) turn off. */
+  lowQuality: boolean
   setRpm: (rpm: number) => void
   firePrimary: () => void
+  setLowQuality: (low: boolean) => void
 }
 
 export const useLive = create<LiveState>()((set) => ({
   rpm: 0,
   primaryTick: 0,
+  lowQuality: false,
   setRpm: (rpm) => set({ rpm }),
   firePrimary: () => set((s) => ({ primaryTick: s.primaryTick + 1 })),
+  setLowQuality: (lowQuality) => set({ lowQuality }),
 }))
 ```
 
@@ -1553,7 +1558,8 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { ContactShadows, Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { cameraDistance } from '../lib/camera'
 import { pickDpr } from '../lib/quality'
-import type { Toy } from '../lib/toys'
+import { TOY_META, type Toy } from '../lib/toys'
+import { useLive } from '../state/live'
 
 const FOV = 35
 const ELEVATION = THREE.MathUtils.degToRad(50)
@@ -1579,22 +1585,33 @@ export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
   const [dpr, setDpr] = useState(() =>
     pickDpr({ devicePixelRatio: window.devicePixelRatio, hardwareConcurrency: navigator.hardwareConcurrency }),
   )
+  const setLowQuality = useLive((s) => s.setLowQuality)
   return (
     <Canvas
       className="stage"
       frameloop="demand"
       dpr={dpr}
       camera={{ fov: FOV, near: 0.1, far: 100, position: [0, 4, 4] }}
-      gl={{ antialias: true, alpha: true }}
+      gl={{ antialias: true }}
     >
-      <PerformanceMonitor onDecline={() => setDpr([1, 1])} />
+      {/* A real scene background, not a transparent canvas: see-through materials sample it. */}
+      <color attach="background" args={[TOY_META[toy].tint]} />
+      <PerformanceMonitor
+        onDecline={() => {
+          setDpr([1, 1])
+          setLowQuality(true)
+        }}
+      />
       <CameraRig />
-      <ambientLight intensity={0.55} />
+      <ambientLight intensity={0.45} />
       <directionalLight position={[3, 6, 4]} intensity={1.1} />
-      <Environment resolution={256}>
-        <Lightformer form="rect" intensity={2} position={[0, 5, 3]} scale={[8, 3, 1]} />
+      {/* Soft studio: a large key softbox, a fill, a rim, and a thin strip for crisp highlights on glossy and metal. */}
+      <Environment resolution={512}>
+        <Lightformer form="rect" intensity={2.2} position={[0, 5, 3]} scale={[8, 3, 1]} />
         <Lightformer form="rect" intensity={0.8} position={[-5, 2, 1]} scale={[3, 5, 1]} />
-        <Lightformer form="rect" intensity={0.5} position={[5, 2, -2]} scale={[3, 5, 1]} />
+        <Lightformer form="rect" intensity={0.6} position={[5, 2, -2]} scale={[3, 5, 1]} />
+        <Lightformer form="rect" intensity={3} position={[2.5, 3, 3]} scale={[0.3, 4, 1]} />
+        <Lightformer form="ring" intensity={0.6} position={[0, 6, -4]} scale={3} />
       </Environment>
       {children}
       <ContactShadows key={toy} position={[0, 0, 0]} opacity={0.32} blur={2.6} scale={9} far={2.5} resolution={256} frames={1} />
@@ -2036,17 +2053,17 @@ export function Spinner() {
       <group ref={group} position={[0, HEIGHT / 2, 0]}>
         <mesh>
           <cylinderGeometry args={[0.5, 0.5, HEIGHT, 48]} />
-          <meshStandardMaterial color="#9fb3c8" roughness={0.6} />
+          <meshPhysicalMaterial color="#9fb3c8" metalness={0.85} roughness={0.32} clearcoat={0.3} clearcoatRoughness={0.4} />
         </mesh>
         {LOBE_ANGLES.map((a) => (
           <group key={a} position={[Math.cos(a) * LOBE_DIST, 0, -Math.sin(a) * LOBE_DIST]}>
             <mesh>
               <cylinderGeometry args={[0.55, 0.55, HEIGHT, 48]} />
-              <meshStandardMaterial color="#9fb3c8" roughness={0.6} />
+              <meshPhysicalMaterial color="#9fb3c8" metalness={0.85} roughness={0.32} clearcoat={0.3} clearcoatRoughness={0.4} />
             </mesh>
             <mesh>
               <cylinderGeometry args={[0.3, 0.3, HEIGHT + 0.02, 40]} />
-              <meshStandardMaterial color="#c9ced3" roughness={0.35} metalness={0.6} />
+              <meshStandardMaterial color="#dfe3e7" roughness={0.12} metalness={1} />
             </mesh>
           </group>
         ))}
@@ -2059,12 +2076,12 @@ export function Spinner() {
             position={[(Math.cos(a) * LOBE_DIST) / 2, 0, (-Math.sin(a) * LOBE_DIST) / 2]}
             rotation={[0, a, 0]}
           >
-            <meshStandardMaterial color="#9fb3c8" roughness={0.6} />
+            <meshPhysicalMaterial color="#9fb3c8" metalness={0.85} roughness={0.32} clearcoat={0.3} clearcoatRoughness={0.4} />
           </RoundedBox>
         ))}
         <mesh position={[0, 0.03, 0]}>
           <cylinderGeometry args={[0.28, 0.28, HEIGHT + 0.06, 40]} />
-          <meshStandardMaterial color="#e9e4dc" roughness={0.5} />
+          <meshPhysicalMaterial color="#e9e4dc" roughness={0.3} clearcoat={1} clearcoatRoughness={0.15} />
         </mesh>
       </group>
       <mesh position={[0, HEIGHT + 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
@@ -2103,7 +2120,7 @@ Expected: no tsc output, and all tests PASS.
 - [ ] **Step 4: Check it in the browser**
 
 With `npm run dev` running, open http://localhost:5173 and pick the spinner in the dock. Check:
-- A dusty-blue three-lobed spinner sits on the desk with a soft shadow.
+- A three-lobed spinner in dusty-blue anodised metal sits on the desk with a soft shadow. Its chrome weights mirror the studio lights, and its cream centre cap has a glossy coat.
 - Dragging rotates it with your finger or mouse. A flick keeps it spinning and the rpm counts down smoothly. It stops on its own after roughly 30 to 60 seconds for a strong flick.
 - Pressing on it while it spins stops it.
 - The "flick to spin" hint fades after the first touch and stays gone after reload.
@@ -2216,7 +2233,20 @@ export function PopIt() {
   const primaryTick = useLive((s) => s.primaryTick)
   const firstTick = useRef(primaryTick)
 
-  const material = useMemo(() => new THREE.MeshStandardMaterial({ color: COLOR, roughness: 0.55 }), [])
+  // Soft-touch silicone: mid roughness, a faint fabric-like sheen and a very soft clearcoat.
+  const material = useMemo(
+    () =>
+      new THREE.MeshPhysicalMaterial({
+        color: COLOR,
+        roughness: 0.42,
+        sheen: 0.6,
+        sheenRoughness: 0.5,
+        sheenColor: new THREE.Color('#ffffff'),
+        clearcoat: 0.25,
+        clearcoatRoughness: 0.6,
+      }),
+    [],
+  )
   useEffect(() => () => material.dispose(), [material])
 
   const finishFlip = useCallback(() => {
@@ -2368,7 +2398,46 @@ git commit -m "feat: add pop-it toy"
 
 **Files:**
 - Create: `src/toys/slime/slimeMaterial.ts`, `src/toys/slime/Slime.tsx`
-- Modify: `src/scene/ToyView.tsx`
+- Modify: `src/lib/slimeTextures.ts`, `src/lib/slimeTextures.test.ts`, `src/scene/ToyView.tsx`
+
+- [ ] **Step 0a: Add a test for how see-through each texture is**
+
+Append this to `src/lib/slimeTextures.test.ts`, inside the existing `describe('slime textures', ...)` block:
+
+```ts
+  it('glossy is see-through, crunchy partly, butter opaque', () => {
+    expect(SLIME.glossy.transmission).toBeGreaterThan(SLIME.crunchy.transmission)
+    expect(SLIME.crunchy.transmission).toBeGreaterThan(0)
+    expect(SLIME.butter.transmission).toBe(0)
+    for (const t of SLIME_TEXTURES) {
+      expect(SLIME[t].ior).toBeGreaterThanOrEqual(1)
+      expect(SLIME[t].thickness).toBeGreaterThanOrEqual(0)
+    }
+  })
+```
+
+Run: `npm test -- src/lib/slimeTextures.test.ts`
+Expected: FAIL. `transmission` is undefined, and TypeScript in the editor flags the unknown property.
+
+- [ ] **Step 0b: Add see-through fields to `src/lib/slimeTextures.ts`**
+
+Add these three fields to the `SlimeParams` type, right after `clearcoat: number`:
+```ts
+  /** 0 = opaque, 1 = fully see-through jelly. */
+  transmission: number
+  /** How thick the see-through body reads, in world units (affects tint and refraction). */
+  thickness: number
+  /** Index of refraction: 1.33 is water, 1.5 is glass. */
+  ior: number
+```
+
+Then add the values to each texture, right after its `clearcoat` line:
+- glossy: `transmission: 0.92, thickness: 1.2, ior: 1.38,`
+- butter: `transmission: 0, thickness: 0, ior: 1.4,`
+- crunchy: `transmission: 0.35, thickness: 0.8, ior: 1.4,`
+
+Run: `npm test && npx tsc -p .`
+Expected: all tests PASS, and tsc prints nothing.
 
 - [ ] **Step 1: Create `src/toys/slime/slimeMaterial.ts`**
 
@@ -2436,6 +2505,12 @@ export function createSlimeMaterial(uniforms: SlimeUniforms, p: SlimeParams): TH
     roughness: p.roughness,
     clearcoat: p.clearcoat,
     clearcoatRoughness: 0.15,
+    // See-through jelly: three's own transmission uses this same vertex shader, so the dent deforms it too.
+    transmission: p.transmission,
+    thickness: p.thickness,
+    ior: p.ior,
+    attenuationColor: new THREE.Color(p.color),
+    attenuationDistance: 1.2,
   })
   uniforms.uRadius.value = p.radius
   uniforms.uCrunch.value = p.crunch
@@ -2457,7 +2532,8 @@ The slime is a flattened sphere sitting on the desk.
 - **Drag:** stretches across the desk plane and lifts a little, as if pulled.
 - **Release:** the dent and stretch spring back, with the texture's stiffness and damping deciding the jiggle.
 - **Quick tap (poke):** kicks the dent's velocity.
-- **Texture switch:** colour, roughness, clearcoat, crunch and radius morph over 0.4 s.
+- **Texture switch:** colour, roughness, clearcoat, see-through amount, thickness, crunch and radius morph over 0.4 s.
+- **Low quality:** when the frame rate drops, the see-through amount morphs to 0 and the slime stays shiny.
 
 ```tsx
 import { useEffect, useMemo, useRef } from 'react'
@@ -2482,14 +2558,39 @@ const CRUNCH_GAP_MS = 110
 const CRUNCH_DIST = 0.08
 const UP = new THREE.Vector3(0, 1, 0)
 
-type Look = { color: THREE.Color; roughness: number; clearcoat: number; crunch: number; radius: number }
-
-function lookOf(m: THREE.MeshPhysicalMaterial, u: SlimeUniforms): Look {
-  return { color: m.color.clone(), roughness: m.roughness, clearcoat: m.clearcoat, crunch: u.uCrunch.value, radius: u.uRadius.value }
+type Look = {
+  color: THREE.Color
+  roughness: number
+  clearcoat: number
+  transmission: number
+  thickness: number
+  crunch: number
+  radius: number
 }
 
-function lookFrom(p: SlimeParams): Look {
-  return { color: new THREE.Color(p.color), roughness: p.roughness, clearcoat: p.clearcoat, crunch: p.crunch, radius: p.radius }
+function lookOf(m: THREE.MeshPhysicalMaterial, u: SlimeUniforms): Look {
+  return {
+    color: m.color.clone(),
+    roughness: m.roughness,
+    clearcoat: m.clearcoat,
+    transmission: m.transmission,
+    thickness: m.thickness,
+    crunch: u.uCrunch.value,
+    radius: u.uRadius.value,
+  }
+}
+
+/** Low quality drops the see-through effect (the costliest part) and keeps the rest. */
+function lookFrom(p: SlimeParams, lowQuality: boolean): Look {
+  return {
+    color: new THREE.Color(p.color),
+    roughness: p.roughness,
+    clearcoat: p.clearcoat,
+    transmission: lowQuality ? 0 : p.transmission,
+    thickness: p.thickness,
+    crunch: p.crunch,
+    radius: p.radius,
+  }
 }
 
 const zero = (): Spring => ({ value: 0, velocity: 0 })
@@ -2517,17 +2618,19 @@ export function Slime() {
   const lastCrunch = useRef({ t: 0, pos: new THREE.Vector3() })
   const hit = useMemo(() => new THREE.Vector3(), [])
 
-  const morph = useRef({ t: 1, from: lookOf(material, uniforms), to: lookFrom(SLIME[texture]) })
-  const isFirstTexture = useRef(true)
+  const lowQuality = useLive((s) => s.lowQuality)
+  const morph = useRef({ t: 1, from: lookOf(material, uniforms), to: lookFrom(SLIME[texture], lowQuality) })
+  const isFirstLook = useRef(true)
 
   useEffect(() => {
-    if (isFirstTexture.current) {
-      isFirstTexture.current = false
+    if (isFirstLook.current && !lowQuality) {
+      isFirstLook.current = false
       return
     }
-    morph.current = { t: 0, from: lookOf(material, uniforms), to: lookFrom(SLIME[texture]) }
+    isFirstLook.current = false
+    morph.current = { t: 0, from: lookOf(material, uniforms), to: lookFrom(SLIME[texture], lowQuality) }
     invalidate()
-  }, [texture, material, uniforms, invalidate])
+  }, [texture, lowQuality, material, uniforms, invalidate])
 
   const params = () => SLIME[useApp.getState().slimeTexture]
 
@@ -2613,6 +2716,9 @@ export function Slime() {
       material.color.copy(m.from.color).lerp(m.to.color, k)
       material.roughness = THREE.MathUtils.lerp(m.from.roughness, m.to.roughness, k)
       material.clearcoat = THREE.MathUtils.lerp(m.from.clearcoat, m.to.clearcoat, k)
+      material.transmission = THREE.MathUtils.lerp(m.from.transmission, m.to.transmission, k)
+      material.thickness = THREE.MathUtils.lerp(m.from.thickness, m.to.thickness, k)
+      material.attenuationColor.copy(material.color)
       uniforms.uCrunch.value = THREE.MathUtils.lerp(m.from.crunch, m.to.crunch, k)
       uniforms.uRadius.value = THREE.MathUtils.lerp(m.from.radius, m.to.radius, k)
     }
@@ -2670,7 +2776,7 @@ Expected: no tsc output, and all tests PASS.
 - [ ] **Step 5: Check it in the browser and tune**
 
 Pick slime. Check each of these:
-- **Glossy:** a shiny pale-blue blob.
+- **Glossy:** a see-through pale-blue jelly. The desk and its shadow show through it, tinted blue and slightly bent, with crisp highlights from the studio lights.
   - Holding a press sinks in, and the dent is lit correctly: the walls are shaded, not flat.
   - Dragging pulls a lobe outward and slightly up.
   - Letting go wobbles back a few times.
@@ -2798,11 +2904,16 @@ Open the LAN URL on an iPhone from about 3 years ago and on a mid-range Android 
 - Nothing scrolls or zooms when you drag on the canvas.
 - After 10 seconds idle, the Performance panel shows no rendering.
 
-- [ ] **Step 3: If the slime drops frames**
+- [ ] **Step 3: Check the low-quality fallback**
+
+In DevTools, set CPU throttling to 6× and drag the glossy slime for about 10 seconds.
+Expected: once `PerformanceMonitor` declines, the slime smoothly stops being see-through but stays shiny, and dragging feels smoother afterwards.
+
+- [ ] **Step 4: If the slime still drops frames**
 
 In `src/toys/slime/Slime.tsx`, change `args={[RADIUS, 128, 64]}` to `args={[RADIUS, 96, 48]}` and check again.
 
-- [ ] **Step 4: Commit any fixes**
+- [ ] **Step 5: Commit any fixes**
 
 ```bash
 git add -A
@@ -2840,6 +2951,7 @@ Expected: it prints the production URL.
 | Spec section | Task |
 |---|---|
 | Pure play, no faces, calm look, palette, minimal UI | 9, 10, 11–13 (colours and materials) |
+| Realistic materials (see-through jelly, silicone, metal), studio reflections, low-quality fallback | 7, 10, 11, 12, 13, 16 |
 | Warm off-white backdrop with tint and contact shadow | 10 |
 | One toy at a time with a dock and soft transition | 9, 10 |
 | Slime: three textures, swatches only on slime, morph | 2, 6, 9, 13 |
