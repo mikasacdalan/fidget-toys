@@ -693,7 +693,7 @@ describe('helpers', () => {
   })
 
   it('wraps angle deltas across ±π', () => {
-    expect(angleDelta(-3.0, 3.0)).toBeCloseTo(2 * Math.PI - 6, 6)
+    expect(angleDelta(-3.0, 3.0)).toBeCloseTo(6 - 2 * Math.PI, 6)
   })
 })
 
@@ -795,7 +795,7 @@ export function flickOmega(samples: AngleSample[], releaseT: number): number {
   if (samples.length < 2) return 0
   const last = samples[samples.length - 1]
   if (releaseT - last.t > SPIN.releaseWindow) return 0
-  const recent = samples.filter((s) => last.t - s.t <= SPIN.sampleWindow)
+  const recent = samples.filter((s) => last.t - s.t <= SPIN.sampleWindow + 1e-9) // tolerance: 1.1 - 1.0 > 0.1 in floating point
   if (recent.length < 2) return 0
   let total = 0
   for (let i = 1; i < recent.length; i++) total += angleDelta(recent[i - 1].angle, recent[i].angle)
