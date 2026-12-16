@@ -36,4 +36,48 @@ describe('app store', () => {
     useApp.getState().setToy('popit')
     expect(Object.keys(saved()).sort()).toEqual(['hintsSeen', 'slimeTexture', 'soundOn', 'toy'])
   })
+
+  describe('rehydration', () => {
+    beforeEach(() => {
+      localStorage.clear()
+      useApp.setState(useApp.getInitialState())
+    })
+
+    it('restores valid saved state', async () => {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          state: {
+            toy: 'spinner',
+            soundOn: true,
+            slimeTexture: 'butter',
+            hintsSeen: { slime: false, popit: true, spinner: false },
+          },
+          version: 1,
+        }),
+      )
+      await useApp.persist.rehydrate()
+      const s = useApp.getState()
+      expect(s.toy).toBe('spinner')
+      expect(s.soundOn).toBe(true)
+      expect(s.slimeTexture).toBe('butter')
+      expect(s.hintsSeen.popit).toBe(true)
+    })
+
+    it('falls back to defaults for invalid or partial saved state', async () => {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          state: { toy: 'yo-yo', slimeTexture: 'glitter', soundOn: 'yes', hintsSeen: { popit: true } },
+          version: 1,
+        }),
+      )
+      await useApp.persist.rehydrate()
+      const s = useApp.getState()
+      expect(s.toy).toBe('slime')
+      expect(s.slimeTexture).toBe('glossy')
+      expect(s.soundOn).toBe(false)
+      expect(s.hintsSeen).toEqual({ slime: false, popit: true, spinner: false })
+    })
+  })
 })
