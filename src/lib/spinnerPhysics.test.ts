@@ -35,6 +35,22 @@ describe('stepSpin', () => {
   it('stays at rest', () => {
     expect(stepSpin(0, 1 / 60)).toBe(0)
   })
+
+  it('top speed spins down in 30–60 s', () => {
+    const t = stopTime(SPIN.maxOmega)
+    expect(t).toBeGreaterThan(30)
+    expect(t).toBeLessThan(60)
+  })
+
+  it('returns 0 for a non-finite omega', () => {
+    expect(stepSpin(NaN, 1 / 60)).toBe(0)
+    expect(stepSpin(Infinity, 1 / 60)).toBe(0)
+  })
+
+  it('treats a non-finite dt as zero and returns omega unchanged', () => {
+    expect(stepSpin(10, NaN)).toBe(10)
+    expect(stepSpin(10, Infinity)).toBe(10)
+  })
 })
 
 describe('helpers', () => {
@@ -48,8 +64,26 @@ describe('helpers', () => {
     expect(clampOmega(-500)).toBe(-SPIN.maxOmega)
   })
 
+  it('clamps NaN omega to 0', () => {
+    expect(clampOmega(NaN)).toBe(0)
+  })
+
   it('wraps angle deltas across ±π', () => {
     expect(angleDelta(-3.0, 3.0)).toBeCloseTo(6 - 2 * Math.PI, 6)
+  })
+
+  it('wraps a huge angle delta to a finite value in [−π, π]', () => {
+    const d = angleDelta(0, 1e16)
+    expect(Number.isFinite(d)).toBe(true)
+    expect(Math.abs(d)).toBeLessThanOrEqual(Math.PI)
+  })
+
+  it('angleDelta(0, π) is π', () => {
+    expect(angleDelta(0, Math.PI)).toBeCloseTo(Math.PI, 6)
+  })
+
+  it('angleDelta(0, 7π) is π', () => {
+    expect(angleDelta(0, 7 * Math.PI)).toBeCloseTo(Math.PI, 6)
   })
 })
 
@@ -98,5 +132,14 @@ describe('flickOmega', () => {
 
   it('is zero with fewer than two samples', () => {
     expect(flickOmega([{ t: 0, angle: 0 }], 0)).toBe(0)
+  })
+
+  it('a negative-direction flick gives negative omega', () => {
+    const samples = [
+      { t: 0, angle: 0 },
+      { t: 0.05, angle: -0.25 },
+      { t: 0.1, angle: -0.5 },
+    ]
+    expect(flickOmega(samples, 0.1)).toBeCloseTo(-5, 6)
   })
 })
