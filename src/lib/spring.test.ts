@@ -30,5 +30,6 @@ describe('stepSpring', () => {
   it('does nothing for a zero or negative step', () => {
     const s = { value: 0.3, velocity: 1 }
     expect(stepSpring(s, 1, 100, 10, 0)).toEqual(s)
+    expect(stepSpring(s, 1, 100, 10, -0.5)).toEqual(s)
   })
 })

@@ -15,3 +15,14 @@ describe('cameraDistance', () => {
     expect(visibleWidth).toBeCloseTo(4.2, 5)
   })
 })
+
+describe('cameraDistance with bad aspect', () => {
+  it('treats zero, negative and NaN aspect as 1', () => {
+    const expected = cameraDistance(35, 1, 4.2, 3.6)
+    for (const aspect of [0, -1, NaN]) {
+      const d = cameraDistance(35, aspect, 4.2, 3.6)
+      expect(d).toBe(expected)
+      expect(Number.isFinite(d)).toBe(true)
+    }
+  })
+})
