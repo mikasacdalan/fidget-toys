@@ -2,6 +2,8 @@ export const SOUND_NAMES = [
   'pop-1',
   'pop-2',
   'pop-3',
+  'pop-4',
+  'pop-5',
   'flip',
   'spin-loop',
   'squish-glossy-1',

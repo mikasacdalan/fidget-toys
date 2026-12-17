@@ -1,0 +1,78 @@
+"""Cuts the toy sounds out of the reference clips listed in public/sounds/ATTRIBUTION.md.
+Download the clips with yt-dlp into one folder first (see that file for the exact sections).
+Usage: python3 -I cut.py <clip dir> <out dir>"""
+import math, struct, subprocess, sys, wave
+from pathlib import Path
+
+SRC, OUT = Path(sys.argv[1]), Path(sys.argv[2])
+SR = 44100
+PEAK = 10 ** (-3 / 20)
+
+# name: (clip, start s, length s, extra ffmpeg filter)
+QUIET = 'highpass=f=90,afftdn=nr=12:nf=-60,volume=26dB,alimiter=limit=0.4:attack=2:release=60:level=false'
+CUTS = {
+    # pop video, 1:31-1:34 section
+    'pop-1': ('pop-exact.wav', 0.080, 0.24, 'highpass=f=60'),
+    'pop-2': ('pop-exact.wav', 1.100, 0.24, 'highpass=f=60'),
+    'pop-3': ('pop-exact.wav', 1.415, 0.24, 'highpass=f=60'),
+    'pop-4': ('pop-exact.wav', 1.663, 0.24, 'highpass=f=60'),
+    'pop-5': ('pop-exact.wav', 2.049, 0.24, 'highpass=f=60'),
+    # slime short: clear ramune jelly (6-13 s) and watery jiggly slime (37-40 s)
+    'squish-glossy-1': ('slime.wav', 11.27, 0.42, QUIET),
+    'squish-glossy-2': ('slime.wav', 12.37, 0.48, QUIET),
+    'release-glossy': ('slime.wav', 10.74, 0.36, QUIET),
+    'poke': ('slime.wav', 8.87, 0.24, QUIET),
+    'click-glossy-1': ('slime.wav', 39.19, 0.16, QUIET),
+    'click-glossy-2': ('slime.wav', 39.40, 0.16, QUIET),
+    'click-glossy-3': ('slime.wav', 38.69, 0.20, QUIET),
+    # clay "castella cream" (17-23 s)
+    'squish-butter-1': ('slime.wav', 22.38, 0.48, QUIET),
+    'squish-butter-2': ('slime.wav', 19.62, 0.48, QUIET),
+    'release-butter': ('slime.wav', 22.88, 0.34, QUIET),
+    # crunchy sizzly snowfizz (30-32 s)
+    'crunch-1': ('slime.wav', 30.24, 0.45, QUIET),
+    'crunch-2': ('slime.wav', 31.20, 0.42, QUIET),
+    'crunch-3': ('slime.wav', 32.37, 0.38, QUIET),
+}
+
+
+def ffmpeg_cut(clip, start, length, filt):
+    raw = subprocess.run(
+        ['ffmpeg', '-v', 'error', '-ss', str(start), '-t', str(length), '-i', str(SRC / clip),
+         '-af', filt, '-ac', '1', '-ar', str(SR), '-f', 's16le', '-'],
+        check=True, capture_output=True).stdout
+    return [v / 32768 for v in struct.unpack('<%dh' % (len(raw) // 2), raw)]
+
+
+def write(path, x):
+    with wave.open(str(path), 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
+        w.writeframes(b''.join(struct.pack('<h', int(max(-1, min(1, v)) * 32767)) for v in x))
+
+
+def finish(x, fade_in=0.003, fade_out=0.05):
+    n, fi, fo = len(x), int(fade_in * SR), int(fade_out * SR)
+    x = [v * min(1, i / fi if fi else 1, (n - 1 - i) / fo if fo else 1) for i, v in enumerate(x)]
+    peak = max(abs(v) for v in x) or 1
+    return [v * PEAK / peak for v in x]
+
+
+def spin_loop():
+    """3.2-9.2 s of the spinner video, folded into a seamless 6 s loop."""
+    L, X = 6.0, 0.4
+    x = ffmpeg_cut('spin.wav', 3.2, L + X, 'highpass=f=50,alimiter=limit=0.25:attack=2:release=80:level=false')
+    nL, nX = int(L * SR), int(X * SR)
+    out = x[:nL]
+    for i in range(nX):  # equal-power crossfade of the tail into the head
+        a = i / nX
+        out[i] = x[i] * math.sin(0.5 * math.pi * a) + x[nL + i] * math.cos(0.5 * math.pi * a)
+    return finish(out, 0, 0)
+
+
+if __name__ == '__main__':
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name, (clip, start, length, filt) in CUTS.items():
+        write(OUT / f'{name}.wav', finish(ffmpeg_cut(clip, start, length, filt)))
+    write(OUT / 'spin-loop.wav', spin_loop())
+    for p in sorted(OUT.glob('*.wav')):
+        print(f'{p.name:22} {p.stat().st_size / 1024:6.1f} KB')

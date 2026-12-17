@@ -1,11 +1,17 @@
 # Sounds
 
-All sounds except `spin-loop.wav` are synthesised by `scripts/make-sounds.py`
-(standard library only, seeded). To change one, edit its function and run:
+Most sounds are short clips cut from reference videos the site owner chose.
+`scripts/cut-recordings.py` holds the exact cuts (start, length and filters).
+None of these clips come with a stated licence. Replace them before
+sharing the site widely if the audio needs to be cleared.
 
-    python3 scripts/make-sounds.py
+| Files | Source | Section |
+|---|---|---|
+| `spin-loop.wav` | https://www.youtube.com/watch?v=CeJfN0OOaFs | 0:03.2 to 0:09.2, folded into a seamless 6 s loop |
+| `pop-1` to `pop-5` | https://www.youtube.com/watch?v=Tbru7zTkkRM | five pops between 1:31 and 1:34 |
+| `squish-glossy-*`, `release-glossy`, `poke` | https://www.youtube.com/shorts/paigYxh-LI4 | the clear ramune jelly, 0:08 to 0:13 |
+| `click-glossy-*` | same short | the watery, jiggly slime, 0:38 to 0:40 |
+| `squish-butter-*`, `release-butter` | same short | the clay slime, 0:19 to 0:23 |
+| `crunch-*` | same short | the crunchy snowfizz slime, 0:30 to 0:33 |
 
-`spin-loop.wav` is a 2.4 s seamless loop cut from the audio of this Pinterest video
-(chosen by the site owner): https://www.pinterest.com/pin/1087689747544512829/
-Its licence is unknown. Swap it for the synthesised `spin_loop()` in the script
-if the site needs fully cleared audio.
+`flip.wav` is synthesised by `scripts/make-sounds.py` (standard library only).

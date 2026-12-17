@@ -287,25 +287,11 @@ def poke():
     return finish(lowpass(mix(length, *parts), 6000))
 
 
+# Only 'flip' is synthesised now. Every other sound is a recording cut by
+# scripts/cut-recordings.py (sources in public/sounds/ATTRIBUTION.md). The synth
+# functions above stay as fallbacks: add a name back here to regenerate it.
 SOUNDS = {
-    'pop-1': lambda: pop(250, 1),
-    'pop-2': lambda: pop(222, 2),
-    'pop-3': lambda: pop(282, 3),
     'flip': flip,
-    # 'spin-loop' is a recording (see public/sounds/ATTRIBUTION.md); spin_loop() above is the old synth fallback.
-    'squish-glossy-1': lambda: squish_glossy(31, 140),
-    'squish-glossy-2': lambda: squish_glossy(32, 120),
-    'release-glossy': release_glossy,
-    'click-glossy-1': lambda: click_glossy(34),
-    'click-glossy-2': lambda: click_glossy(35),
-    'click-glossy-3': lambda: click_glossy(36),
-    'squish-butter-1': lambda: squish_butter(41, 420),
-    'squish-butter-2': lambda: squish_butter(42, 340),
-    'release-butter': release_butter,
-    'crunch-1': lambda: crunch(51),
-    'crunch-2': lambda: crunch(52),
-    'crunch-3': lambda: crunch(53),
-    'poke': poke,
 }
 
 if __name__ == '__main__':
