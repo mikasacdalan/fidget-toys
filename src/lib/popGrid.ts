@@ -10,7 +10,7 @@ export function createGrid(rows: number, cols: number, side: 0 | 1 = 0): PopGrid
 }
 
 export function pop(g: PopGrid, i: number): PopGrid {
-  if (i < 0 || i >= g.popped.length || g.popped[i]) return g
+  if (!Number.isInteger(i) || i < 0 || i >= g.popped.length || g.popped[i]) return g
   const popped = g.popped.slice()
   popped[i] = true
   return { ...g, popped }

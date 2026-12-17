@@ -21,6 +21,8 @@ describe('popGrid', () => {
     expect(pop(g, 0)).toBe(g)
     expect(pop(g, 99)).toBe(g)
     expect(pop(g, -1)).toBe(g)
+    expect(pop(g, 1.5)).toBe(g)
+    expect(pop(g, NaN)).toBe(g)
   })
 
   it('knows when all are popped', () => {
@@ -35,7 +37,9 @@ describe('popGrid', () => {
     const g = flip(pop(pop(createGrid(1, 2), 0), 1))
     expect(g.side).toBe(1)
     expect(g.popped).toEqual([false, false])
+    const before = g.side
     expect(flip(g).side).toBe(0)
+    expect(g.side).toBe(before)
   })
 
   it('finds the next unpopped bubble', () => {
