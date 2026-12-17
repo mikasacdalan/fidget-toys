@@ -92,7 +92,7 @@ The pop-it starts fresh every visit. A fresh sheet is part of the fun.
 ## Accessibility
 
 - Respect `prefers-reduced-motion`. Keep the interactions, but calm the camera moves and transitions.
-- Keyboard on desktop: 1/2/3 or arrow keys switch toys. Space spins the spinner or pops the next bubble.
+- Keyboard on desktop: 1/2/3 or arrow keys switch toys. Space spins the spinner or pops the next bubble. R (or the quiet "reset" button in the footer) puts every pop-it bubble back up on the current side, without a flip.
 - Good contrast on all UI.
 
 ## Performance

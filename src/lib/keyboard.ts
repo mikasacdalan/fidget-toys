@@ -1,6 +1,6 @@
 import { TOYS, type Toy } from './toys'
 
-export type KeyAction = { type: 'select'; toy: Toy } | { type: 'primary' } | null
+export type KeyAction = { type: 'select'; toy: Toy } | { type: 'primary' } | { type: 'reset' } | null
 
 export function keyToAction(key: string, current: Toy): KeyAction {
   if (/^[1-9]$/.test(key)) {
@@ -12,5 +12,6 @@ export function keyToAction(key: string, current: Toy): KeyAction {
   if (key === 'ArrowRight') return { type: 'select', toy: TOYS[(i + 1) % TOYS.length] }
   if (key === 'ArrowLeft') return { type: 'select', toy: TOYS[(i - 1 + TOYS.length) % TOYS.length] }
   if (key === ' ') return { type: 'primary' }
+  if ((key === 'r' || key === 'R') && current === 'popit') return { type: 'reset' }
   return null
 }

@@ -4,6 +4,7 @@ import { useApp } from '../state/store'
 import { useLive } from '../state/live'
 import { Dock } from './Dock'
 import { Hint } from './Hint'
+import { ResetButton } from './ResetButton'
 import { Rpm } from './Rpm'
 import { SoundToggle } from './SoundToggle'
 import { TextureSwatches } from './TextureSwatches'
@@ -11,7 +12,7 @@ import { TextureSwatches } from './TextureSwatches'
 beforeEach(() => {
   localStorage.clear()
   useApp.setState(useApp.getInitialState())
-  useLive.setState({ rpm: 0, primaryTick: 0 })
+  useLive.setState({ rpm: 0, primaryTick: 0, resetTick: 0, poppedCount: 0, popitFlipping: false })
 })
 
 describe('Dock', () => {
@@ -78,5 +79,25 @@ describe('Rpm', () => {
     expect(screen.getByText('0 rpm')).toBeInTheDocument()
     act(() => useLive.getState().setRpm(312))
     expect(screen.getByText('312 rpm')).toBeInTheDocument()
+  })
+})
+
+describe('ResetButton', () => {
+  it('is inert until something is popped, then requests a reset', () => {
+    render(<ResetButton />)
+    const btn = screen.getByRole('button', { name: 'reset' })
+    expect(btn).toHaveAttribute('type', 'button')
+    expect(btn).toBeDisabled()
+    act(() => useLive.getState().setPopState(2, false))
+    expect(btn).toBeEnabled()
+    fireEvent.click(btn, { detail: 1 })
+    expect(useLive.getState().resetTick).toBe(1)
+    expect(btn).not.toBe(document.activeElement)
+  })
+
+  it('is disabled during a flip', () => {
+    render(<ResetButton />)
+    act(() => useLive.getState().setPopState(18, true))
+    expect(screen.getByRole('button', { name: 'reset' })).toBeDisabled()
   })
 })

@@ -14,6 +14,7 @@ export function useKeyboard() {
       if (!action) return
       e.preventDefault()
       if (action.type === 'select') useApp.getState().setToy(action.toy)
+      else if (action.type === 'reset') useLive.getState().requestReset()
       else useLive.getState().firePrimary()
     }
     window.addEventListener('keydown', onKey)

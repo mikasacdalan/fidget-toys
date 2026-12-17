@@ -8,6 +8,7 @@ import { preloadAll, setMuted } from './audio/sounds'
 import { useKeyboard } from './hooks/useKeyboard'
 import { Dock } from './ui/Dock'
 import { Hint } from './ui/Hint'
+import { ResetButton } from './ui/ResetButton'
 import { Rpm } from './ui/Rpm'
 import { SoundToggle } from './ui/SoundToggle'
 import { TextureSwatches } from './ui/TextureSwatches'
@@ -42,6 +43,7 @@ export function App() {
       {toy === 'spinner' && <Rpm />}
       <footer className="bottom">
         {toy === 'slime' && <TextureSwatches />}
+        {toy === 'popit' && <ResetButton />}
         <Dock />
       </footer>
     </div>

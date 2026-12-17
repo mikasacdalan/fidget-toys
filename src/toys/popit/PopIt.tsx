@@ -208,24 +208,44 @@ type BubbleProps = {
   z: number
   popped: boolean
   materials: { dome: THREE.Material; dimple: THREE.Material }
+  /** ms to wait before springing back up after a reset (0 = at once). */
+  resetDelay: number
   onDown: (e: ThreeEvent<PointerEvent>) => void
 }
 
-function Bubble({ x, z, popped, materials, onDown }: BubbleProps) {
+function Bubble({ x, z, popped, materials, resetDelay, onDown }: BubbleProps) {
   const top = useRef<THREE.Mesh>(null)
   const bottom = useRef<THREE.Mesh>(null)
   const spring = useRef<Spring>({ value: popped ? 1 : 0, velocity: 0 })
   const invalidate = useThree((s) => s.invalidate)
+  // After a reset the bubble lingers popped for its stagger delay, then springs up.
+  const [lingering, setLingering] = useState(false)
+  const wasPopped = useRef(popped)
+  const shown = popped || lingering
+
+  useEffect(() => {
+    const was = wasPopped.current
+    wasPopped.current = popped
+    if (popped) return setLingering(false)
+    if (!was) return
+    if (resetDelay <= 0) {
+      spring.current = { value: 0, velocity: 0 }
+      return
+    }
+    setLingering(true)
+    const id = window.setTimeout(() => setLingering(false), resetDelay)
+    return () => window.clearTimeout(id)
+  }, [popped, resetDelay])
 
   useLayoutEffect(() => {
     top.current?.updateMorphTargets()
     bottom.current?.updateMorphTargets()
   }, [])
 
-  useEffect(() => invalidate(), [popped, invalidate])
+  useEffect(() => invalidate(), [shown, invalidate])
 
   useFrame((state, dt) => {
-    const target = popped ? 1 : 0
+    const target = shown ? 1 : 0
     if (isSettled(spring.current, target)) spring.current = { value: target, velocity: 0 }
     else {
       spring.current = stepSpring(spring.current, target, 420, 20, dt)
@@ -246,8 +266,8 @@ function Bubble({ x, z, popped, materials, onDown }: BubbleProps) {
 
   return (
     <group position={[x, 0, z]}>
-      <mesh ref={top} geometry={CAP} material={popped ? materials.dimple : materials.dome} position={[0, THICK, 0]} onPointerDown={down} castShadow receiveShadow />
-      <mesh ref={bottom} geometry={CAP} material={popped ? materials.dome : materials.dimple} rotation={[Math.PI, 0, 0]} castShadow receiveShadow />
+      <mesh ref={top} geometry={CAP} material={shown ? materials.dimple : materials.dome} position={[0, THICK, 0]} onPointerDown={down} castShadow receiveShadow />
+      <mesh ref={bottom} geometry={CAP} material={shown ? materials.dome : materials.dimple} rotation={[Math.PI, 0, 0]} castShadow receiveShadow />
     </group>
   )
 }
@@ -273,6 +293,9 @@ export function PopIt() {
   const markHintSeen = useApp((s) => s.markHintSeen)
   const primaryTick = useLive((s) => s.primaryTick)
   const lastTick = useRef(primaryTick)
+  const resetTick = useLive((s) => s.resetTick)
+  const lastReset = useRef(resetTick)
+  const [resetDelays, setResetDelays] = useState(false)
 
   // Soft-touch silicone: matte, with a gentle fabric-like sheen and no clearcoat gloss.
   // The sheet and the caps carry baked soft occlusion; the rim and ridges use the plain material.
@@ -367,6 +390,28 @@ export function PopIt() {
     doPop(nextUnpopped(gridRef.current))
   }, [primaryTick, doPop])
 
+  useEffect(() => {
+    if (resetTick === lastReset.current) return
+    lastReset.current = resetTick
+    const g = gridRef.current
+    if (flipping.current || !g.popped.some(Boolean)) return
+    lastPoint.current = null
+    const next = createGrid(g.rows, g.side)
+    gridRef.current = next
+    setResetDelays(!reduced)
+    setGrid(next)
+    play('flip', 0.5)
+    invalidate()
+  }, [resetTick, reduced, invalidate])
+
+  // Let the footer button know what it can do.
+  const poppedCount = grid.popped.filter(Boolean).length
+  const setPopState = useLive((s) => s.setPopState)
+  useEffect(() => {
+    setPopState(poppedCount, flipping.current)
+  }, [poppedCount, setPopState])
+  useEffect(() => () => useLive.getState().setPopState(0, false), [])
+
   useFrame((state, dt) => {
     if (flipTarget.current === 0) return
     flipSpring.current = stepSpring(flipSpring.current, flipTarget.current, 60, 11, dt)
@@ -435,6 +480,7 @@ export function PopIt() {
                   z={z}
                   popped={popped}
                   materials={materials.caps}
+                  resetDelay={resetDelays ? 40 + i * 16 : 0}
                   onDown={(e) => {
                     pointerDown.current = true
                     recordPoint(e)
