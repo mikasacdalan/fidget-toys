@@ -2,29 +2,46 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { SLIME, type SlimeParams } from '../../lib/slimeTextures'
-import { isSettled, stepSpring, type Spring } from '../../lib/spring'
+import { createJellyField, relaxStep, stampFinger, surfaceAt } from '../../lib/jellyField'
 import { capturePointer, releasePointer } from '../../lib/pointer'
 import { play, playAny } from '../../audio/sounds'
 import { useApp } from '../../state/store'
 import { useLive } from '../../state/live'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { createSlimeMaterial, createSlimeUniforms, THUMBS, type SlimeUniforms } from './slimeMaterial'
-import { createPillowGeometry, PILLOW_HALF_D, PILLOW_HALF_W } from './pillowGeometry'
+import {
+  createBubbleMaterial,
+  createFieldTexture,
+  createFloorMaterial,
+  createSlimeMaterial,
+  createSlimeUniforms,
+  createTubMaterial,
+} from './slimeMaterial'
+import { createJellyGeometry, createTubFloorGeometry, createTubGeometry, JELLY_R, jellyRestAt, TUB_FLOOR } from './tubGeometry'
 
 const POKE_MS = 180
-const POKE_KICK = 2.4
 const MORPH_S = 0.4
-/** A thumb sinks this many times stiffer than the slime springs back. */
-const PRESS_STIFFER = 4
-/** Time constant of glossy's fading impression, in seconds. */
-const LINGER_S = 1.1
-/** Distance between the two thumbs of a mouse press, and how far each leans in towards the other. */
-const THUMB_GAP = 0.7
-const THUMB_LEAN = 0.24
-/** Drag sounds: at most one per gap, and only after the thumbs have moved this far. */
-const DRAG_SOUND_GAP_MS = 55
-const DRAG_SOUND_DIST = 0.07
-const EDGE = 0.22
+/** Up to two fingers at once. */
+const MAX_FINGERS = 2
+/** Heightfield resolution. */
+const FIELD_N = 128
+/** A press starts this deep, then sinks towards the texture's full depth while held. */
+const START_DEPTH = 0.16
+/** A dent's walls curve up to just above the rest surface at the fingertip's edge. */
+const DENT_LIP = 0.02
+/** Keyboard poke: how deep the dent at the centre goes. */
+const KEY_POKE_DEPTH = 0.3
+/** Drag stamps are spaced this share of a fingertip apart. */
+const STAMP_SPACING = 0.3
+/** A drag sound every time the finger has carved this far, and never closer than the gap. */
+const DRAG_SOUND_DIST = 0.16
+const DRAG_SOUND_GAP_MS = 40
+/** Relaxing: shapes hold still for a while after the last touch, then smooth back over ~30 s, a few steps a second. */
+const RELAX_DELAY_MS = 3000
+const RELAX_TICK_MS = 250
+const RELAX_SMOOTH = 0.3
+const RELAX_DECAY = 0.025
+/** Low quality: clear jelly becomes an opaque-ish, deeper aqua. */
+const LOW_QUALITY_TINT = new THREE.Color('#6cc8d8')
 const UP = new THREE.Vector3(0, 1, 0)
 
 type Look = {
@@ -32,8 +49,8 @@ type Look = {
   roughness: number
   clearcoat: number
   clearcoatRoughness: number
+  transmission: number
   crunch: number
-  thumb: number
 }
 
 function lookFrom(p: SlimeParams): Look {
@@ -42,38 +59,40 @@ function lookFrom(p: SlimeParams): Look {
     roughness: p.roughness,
     clearcoat: p.clearcoat,
     clearcoatRoughness: p.clearcoatRoughness,
+    transmission: p.transmission,
     crunch: p.crunch,
-    thumb: p.thumb,
   }
 }
 
-const zero = (): Spring => ({ value: 0, velocity: 0 })
-
-/** Thumbs reach in from the viewer's side (+z); `lean` tips them in towards each other. */
-function setAxis(u: SlimeUniforms, i: number, lean: number) {
-  u.uAxis.value[i].set(Math.sin(lean), -Math.cos(lean))
-}
-
-type Thumb = {
-  /** Pointer holding this thumb down, or null when it is lifted. */
-  pointer: number | null
-  depth: Spring
-  linger: number
-  stretch: [Spring, Spring]
-  stretchTarget: THREE.Vector2
-  /** Where the thumb sits relative to the pointer. */
-  offset: THREE.Vector2
-}
-
-type Gesture = {
-  thumbs: number[]
-  start: THREE.Vector3
+type Finger = {
+  x: number
+  z: number
+  dirX: number
+  dirZ: number
   plane: THREE.Plane
+  /** When the press started (ms). */
   t: number
   moved: number
-  soundAt: THREE.Vector3
+  /** Distance carved since the last drag sound, and when that sound played. */
+  soundDist: number
   soundT: number
 }
+
+/** A few tiny air bubbles suspended low in the jelly: [x, y, z, radius]. */
+const BUBBLES: [number, number, number, number][] = [
+  [-0.9, 0.2, 0.55, 0.035],
+  [-0.78, 0.27, 0.62, 0.016],
+  [0.55, 0.16, 0.95, 0.028],
+  [1.05, 0.3, -0.35, 0.022],
+  [1.12, 0.22, -0.25, 0.012],
+  [-0.35, 0.14, -1.05, 0.03],
+  [0.2, 0.26, -0.6, 0.014],
+  [-1.25, 0.18, -0.4, 0.02],
+  [0.95, 0.12, 0.6, 0.018],
+  [-0.15, 0.31, 1.25, 0.022],
+  [1.35, 0.17, 0.35, 0.026],
+  [-0.6, 0.12, 1.2, 0.013],
+]
 
 export function Slime() {
   const texture = useApp((s) => s.slimeTexture)
@@ -85,156 +104,213 @@ export function Slime() {
   const invalidate = useThree((s) => s.invalidate)
   const mesh = useRef<THREE.Mesh>(null)
 
-  const uniforms = useMemo(() => createSlimeUniforms(), [])
+  const field = useMemo(
+    () =>
+      createJellyField({
+        n: FIELD_N,
+        half: JELLY_R,
+        radius: JELLY_R,
+        floor: TUB_FLOOR + 0.04,
+        restAt: jellyRestAt,
+      }),
+    [],
+  )
+  const fieldTexture = useMemo(() => createFieldTexture(field), [field])
+  useEffect(() => () => fieldTexture.dispose(), [fieldTexture])
+  const uniforms = useMemo(() => createSlimeUniforms(field, fieldTexture), [field, fieldTexture])
   const material = useMemo(() => createSlimeMaterial(uniforms, SLIME[useApp.getState().slimeTexture]), [uniforms])
   useEffect(() => () => material.dispose(), [material])
-  // Low quality only trims the mesh detail.
-  const geometry = useMemo(() => (lowQuality ? createPillowGeometry(144, 80) : createPillowGeometry(256, 144)), [lowQuality])
-  useEffect(() => () => geometry.dispose(), [geometry])
-
-  const thumbs = useRef<Thumb[]>(
-    Array.from({ length: THUMBS }, () => ({
-      pointer: null,
-      depth: zero(),
-      linger: 0,
-      stretch: [zero(), zero()],
-      stretchTarget: new THREE.Vector2(),
-      offset: new THREE.Vector2(),
-    })),
+  const tubMaterial = useMemo(() => createTubMaterial(), [])
+  const bubbleMaterial = useMemo(() => createBubbleMaterial(), [])
+  const floorMaterial = useMemo(() => createFloorMaterial(), [])
+  useEffect(
+    () => () => {
+      tubMaterial.dispose()
+      bubbleMaterial.dispose()
+      floorMaterial.dispose()
+    },
+    [tubMaterial, bubbleMaterial, floorMaterial],
   )
-  const gestures = useRef(new Map<number, Gesture>())
+  // Low quality trims the mesh detail and drops the see-through.
+  const geometry = useMemo(() => createJellyGeometry(lowQuality ? 96 : 176), [lowQuality])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  const tubGeometry = useMemo(() => createTubGeometry(lowQuality ? 64 : 112), [lowQuality])
+  useEffect(() => () => tubGeometry.dispose(), [tubGeometry])
+  const floorGeometry = useMemo(() => createTubFloorGeometry(lowQuality ? 48 : 96), [lowQuality])
+  useEffect(() => () => floorGeometry.dispose(), [floorGeometry])
+  const bubbleGeometry = useMemo(() => new THREE.SphereGeometry(1, 12, 8), [])
+  useEffect(() => () => bubbleGeometry.dispose(), [bubbleGeometry])
+
+  const fingers = useRef(new Map<number, Finger>())
   // Scratch vectors reused by the pointer handlers, so moves do not allocate.
   const hit = useMemo(() => new THREE.Vector3(), [])
   const local = useMemo(() => new THREE.Vector3(), [])
-  const drag = useMemo(() => new THREE.Vector2(), [])
-  const slide = useMemo(() => new THREE.Vector2(), [])
+  const lastTouch = useRef(0)
+  const relaxTimer = useRef<number | null>(null)
 
+  const look = useRef<Look>(lookFrom(SLIME[texture]))
   const morph = useRef({ t: 1, from: lookFrom(SLIME[texture]), to: lookFrom(SLIME[texture]) })
   const isFirstLook = useRef(true)
+
+  const applyLook = (l: Look) => {
+    look.current = l
+    material.color.copy(l.color)
+    material.roughness = l.roughness
+    material.clearcoat = l.clearcoat
+    material.clearcoatRoughness = l.clearcoatRoughness
+    material.transmission = lowQuality ? 0 : l.transmission
+    if (lowQuality) material.color.lerp(LOW_QUALITY_TINT, l.transmission * 0.6)
+    uniforms.uCrunch.value = l.crunch
+  }
+
+  useEffect(() => {
+    applyLook(look.current)
+    invalidate()
+  }, [lowQuality])
 
   useEffect(() => {
     if (isFirstLook.current) {
       isFirstLook.current = false
       return
     }
-    const now: Look = {
-      color: material.color.clone(),
-      roughness: material.roughness,
-      clearcoat: material.clearcoat,
-      clearcoatRoughness: material.clearcoatRoughness,
-      crunch: uniforms.uCrunch.value,
-      thumb: uniforms.uThumb.value.y,
-    }
+    const now = { ...look.current, color: look.current.color.clone() }
     morph.current = { t: 0, from: now, to: lookFrom(SLIME[texture]) }
     invalidate()
-  }, [texture, material, uniforms, invalidate])
+  }, [texture, invalidate])
 
   const params = () => SLIME[useApp.getState().slimeTexture]
 
-  /** Puts thumb i under the pointer (local point), plus its offset and the slide past the stretch limit. */
-  const placeThumb = (i: number, at: THREE.Vector3, slide: THREE.Vector2) => {
-    const th = thumbs.current[i]
-    const x = THREE.MathUtils.clamp(at.x + th.offset.x + slide.x, -PILLOW_HALF_W + EDGE, PILLOW_HALF_W - EDGE)
-    const z = THREE.MathUtils.clamp(at.z + th.offset.y + slide.y, -PILLOW_HALF_D + EDGE, PILLOW_HALF_D - EDGE)
-    uniforms.uPress.value[i].set(x, z)
+  /** Keeps a finger inside the tub. */
+  const clampToTub = (v: THREE.Vector3, r: number) => {
+    const max = JELLY_R - r * 0.5
+    const d = Math.hypot(v.x, v.z)
+    if (d > max) v.multiplyScalar(max / d)
   }
 
-  const onDown = (e: ThreeEvent<PointerEvent>) => {
-    if (!mesh.current || gestures.current.has(e.pointerId)) return
-    e.stopPropagation()
-    let ids: number[]
-    if (e.pointerType === 'touch') {
-      // Each finger is one thumb, up to two.
-      const free = thumbs.current.findIndex((t) => t.pointer === null)
-      if (free < 0) return
-      ids = [free]
-    } else {
-      // A mouse press is a pair of thumbs side by side; it takes over any thumbs already down.
-      for (const [id, g] of gestures.current) if (g.thumbs.length > 0) gestures.current.delete(id)
-      ids = [0, 1]
+  /** How deep a finger held for `heldMs` has sunk below the rest surface. */
+  const depthAfter = (p: SlimeParams, heldMs: number) =>
+    START_DEPTH + (p.maxDepth - START_DEPTH) * (1 - Math.exp(-heldMs / 1000 / p.sinkTime))
+
+  const press = (f: Finger, x: number, z: number, nowMs: number) => {
+    const p = params()
+    stampFinger(field, {
+      x,
+      z,
+      r: p.finger,
+      tipY: jellyRestAt(x, z) - depthAfter(p, nowMs - f.t),
+      topY: jellyRestAt(x, z) + DENT_LIP,
+      dirX: f.dirX,
+      dirZ: f.dirZ,
+      ahead: p.ahead,
+    })
+  }
+
+  const fieldChanged = () => {
+    fieldTexture.needsUpdate = true
+    lastTouch.current = performance.now()
+    startRelaxing()
+    invalidate()
+  }
+
+  /** Very slow relaxing in short, sparse steps; stops (and stops rendering) once back at rest. */
+  const startRelaxing = () => {
+    if (reduced || relaxTimer.current !== null) return
+    relaxTimer.current = window.setInterval(() => {
+      if (fingers.current.size > 0 || performance.now() - lastTouch.current < RELAX_DELAY_MS) return
+      const left = relaxStep(field, RELAX_SMOOTH, RELAX_DECAY)
+      fieldTexture.needsUpdate = true
+      invalidate()
+      if (left === 0 && relaxTimer.current !== null) {
+        window.clearInterval(relaxTimer.current)
+        relaxTimer.current = null
+      }
+    }, RELAX_TICK_MS)
+  }
+
+  useEffect(() => {
+    if (reduced && relaxTimer.current !== null) {
+      window.clearInterval(relaxTimer.current)
+      relaxTimer.current = null
     }
+    return () => {
+      if (relaxTimer.current !== null) window.clearInterval(relaxTimer.current)
+      relaxTimer.current = null
+    }
+  }, [reduced])
+
+  const onDown = (e: ThreeEvent<PointerEvent>) => {
+    if (!mesh.current || fingers.current.has(e.pointerId) || fingers.current.size >= MAX_FINGERS) return
+    e.stopPropagation()
     capturePointer(e)
     mesh.current.worldToLocal(local.copy(e.point))
-    ids.forEach((i, k) => {
-      const th = thumbs.current[i]
-      th.pointer = e.pointerId
-      th.linger = 0
-      th.stretchTarget.set(0, 0)
-      if (ids.length === 2) {
-        const side = k === 0 ? -1 : 1
-        th.offset.set((side * THUMB_GAP) / 2, 0)
-        setAxis(uniforms, i, -side * THUMB_LEAN)
-      } else {
-        th.offset.set(0, 0)
-        setAxis(uniforms, i, local.x < 0 ? THUMB_LEAN : -THUMB_LEAN)
-      }
-      placeThumb(i, local, drag.set(0, 0))
-    })
+    clampToTub(local, params().finger)
     const now = performance.now()
-    gestures.current.set(e.pointerId, {
-      thumbs: ids,
-      start: local.clone(),
-      plane: new THREE.Plane().setFromNormalAndCoplanarPoint(UP, e.point),
+    // Drags are tracked on a level plane at the jelly's surface, so the finger keeps carving as it sinks.
+    const surface = mesh.current.localToWorld(hit.set(local.x, surfaceAt(field, local.x, local.z), local.z))
+    const f: Finger = {
+      x: local.x,
+      z: local.z,
+      dirX: 0,
+      dirZ: 0,
+      plane: new THREE.Plane().setFromNormalAndCoplanarPoint(UP, surface),
       t: now,
       moved: 0,
-      soundAt: e.point.clone(),
+      soundDist: 0,
       soundT: now,
-    })
+    }
+    fingers.current.set(e.pointerId, f)
+    press(f, f.x, f.z, now)
+    fieldChanged()
     markHintSeen('slime')
     playAny(params().sounds.press)
-    invalidate()
   }
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
-    const g = gestures.current.get(e.pointerId)
-    if (!g || !mesh.current || !e.ray.intersectPlane(g.plane, hit)) return
+    const f = fingers.current.get(e.pointerId)
+    if (!f || !mesh.current || !e.ray.intersectPlane(f.plane, hit)) return
     const p = params()
     mesh.current.worldToLocal(local.copy(hit))
-    drag.set(local.x - g.start.x, local.z - g.start.z)
-    const len = drag.length()
-    g.moved = Math.max(g.moved, len)
-    // The slime stretches with the thumbs up to its limit, then the thumbs slide through it.
-    const pulled = len > 1e-6 ? (p.stretchLimit * Math.tanh(len / p.stretchLimit)) / len : 1
-    for (const i of g.thumbs) {
-      thumbs.current[i].stretchTarget.copy(drag).multiplyScalar(pulled)
-      placeThumb(i, g.start, slide.copy(drag).multiplyScalar(1 - pulled))
-    }
-
-    // Kneading sounds: the faster the drag, the more often they come.
+    clampToTub(local, p.finger)
+    const dx = local.x - f.x
+    const dz = local.z - f.z
+    const dist = Math.hypot(dx, dz)
+    if (dist < 1e-4) return
+    f.dirX = dx / dist
+    f.dirZ = dz / dist
+    // Carve along the path in small steps, so a quick drag leaves a smooth furrow.
     const nowMs = performance.now()
-    const step = hit.distanceTo(g.soundAt)
-    if (p.sounds.drag.length > 0 && nowMs - g.soundT > DRAG_SOUND_GAP_MS && step > DRAG_SOUND_DIST) {
-      const speed = step / ((nowMs - g.soundT) / 1000)
-      playAny(p.sounds.drag, THREE.MathUtils.clamp(0.4 + speed * 0.12, 0.4, 0.9))
-      g.soundT = nowMs
-      g.soundAt.copy(hit)
+    const steps = Math.max(1, Math.ceil(dist / (p.finger * STAMP_SPACING)))
+    for (let s = 1; s <= steps; s++) press(f, f.x + (dx * s) / steps, f.z + (dz * s) / steps, nowMs)
+    f.x = local.x
+    f.z = local.z
+    f.moved += dist
+    fieldChanged()
+
+    // Drag sounds while carving: the faster the finger, the more often (and a touch louder) they come.
+    f.soundDist += dist
+    const gap = nowMs - f.soundT
+    if (p.sounds.drag.length > 0 && f.soundDist > DRAG_SOUND_DIST && gap > DRAG_SOUND_GAP_MS) {
+      const speed = f.soundDist / (gap / 1000)
+      playAny(p.sounds.drag, THREE.MathUtils.clamp(0.35 + speed * 0.1, 0.35, 0.85))
+      f.soundDist = 0
+      f.soundT = nowMs
     }
-    invalidate()
   }
 
-  /** Shared by pointer up, cancel and lost capture: lifts that pointer's thumbs, and a quick tap becomes a poke. */
+  /** Shared by pointer up, cancel and lost capture: lifts that finger, and a quick tap becomes a poke. */
   const endPress = (pointerId: number) => {
-    const g = gestures.current.get(pointerId)
-    if (!g) return
-    gestures.current.delete(pointerId)
-    const p = params()
-    for (const i of g.thumbs) {
-      const th = thumbs.current[i]
-      if (th.pointer !== pointerId) continue
-      th.pointer = null
-      th.stretchTarget.set(0, 0)
-      th.linger = p.linger * th.depth.value
-    }
-    const quick = performance.now() - g.t < POKE_MS && g.moved < 0.05
-    if (quick) {
-      for (const i of g.thumbs) thumbs.current[i].depth.velocity += POKE_KICK
-      play('poke')
-    } else playAny(p.sounds.release, 0.75)
+    const f = fingers.current.get(pointerId)
+    if (!f) return
+    fingers.current.delete(pointerId)
+    lastTouch.current = performance.now()
+    const quick = performance.now() - f.t < POKE_MS && f.moved < 0.05
+    if (quick) play('poke')
+    else playAny(params().sounds.release, 0.75)
     invalidate()
   }
 
   const onUp = (e: ThreeEvent<PointerEvent>) => {
-    if (!gestures.current.has(e.pointerId)) return
+    if (!fingers.current.has(e.pointerId)) return
     releasePointer(e)
     endPress(e.pointerId)
   }
@@ -244,58 +320,40 @@ export function Slime() {
   useEffect(() => {
     if (primaryTick === lastTick.current) return
     lastTick.current = primaryTick
-    thumbs.current.forEach((th, i) => {
-      if (th.pointer !== null) return
-      const side = i === 0 ? -1 : 1
-      uniforms.uPress.value[i].set((side * THUMB_GAP) / 2, 0)
-      setAxis(uniforms, i, -side * THUMB_LEAN)
-      th.depth.velocity += POKE_KICK
-    })
+    const p = params()
+    const top = jellyRestAt(0, 0)
+    stampFinger(field, { x: 0, z: 0, r: p.finger, tipY: top - Math.min(KEY_POKE_DEPTH, p.maxDepth), topY: top + DENT_LIP })
+    fieldChanged()
     play('poke')
     markHintSeen('slime')
-    invalidate()
-  }, [primaryTick, uniforms, invalidate, markHintSeen])
+  }, [primaryTick])
 
   useFrame((state, dt) => {
-    const p = params()
-    let moving = gestures.current.size > 0
-    const fade = Math.exp(-Math.min(dt, 0.1) / LINGER_S)
+    let moving = false
 
-    thumbs.current.forEach((th, i) => {
-      const down = th.pointer !== null
-      if (!down) th.linger = th.linger * fade < 1e-3 ? 0 : th.linger * fade
-      const k = down ? p.stiffness * PRESS_STIFFER : p.stiffness
-      const c = down ? p.damping * 2 : p.damping
-      th.depth = stepSpring(th.depth, down ? p.maxDepth : th.linger, k, c, dt)
-      th.stretch = [
-        stepSpring(th.stretch[0], th.stretchTarget.x, p.stiffness, p.damping, dt),
-        stepSpring(th.stretch[1], th.stretchTarget.y, p.stiffness, p.damping, dt),
-      ]
-      uniforms.uDepth.value[i] = th.depth.value
-      uniforms.uStretch.value[i].set(th.stretch[0].value, 0, th.stretch[1].value)
-      if (
-        th.linger > 0 ||
-        !isSettled(th.depth, down ? p.maxDepth : 0) ||
-        !isSettled(th.stretch[0], th.stretchTarget.x) ||
-        !isSettled(th.stretch[1], th.stretchTarget.y)
-      )
-        moving = true
-    })
+    // Held fingers keep sinking deeper.
+    if (fingers.current.size > 0) {
+      const now = performance.now()
+      for (const f of fingers.current.values()) press(f, f.x, f.z, now)
+      fieldTexture.needsUpdate = true
+      lastTouch.current = now
+      moving = true
+    }
 
     const m = morph.current
     if (m.t < 1) {
       // Clamp: in demand mode the first frame after idle carries the whole idle gap.
-      const step = Math.min(dt, 0.1)
-      m.t = reduced ? 1 : Math.min(1, m.t + step / MORPH_S)
+      m.t = reduced ? 1 : Math.min(1, m.t + Math.min(dt, 0.1) / MORPH_S)
       const k = m.t * m.t * (3 - 2 * m.t)
       const lerp = THREE.MathUtils.lerp
-      material.color.copy(m.from.color).lerp(m.to.color, k)
-      material.roughness = lerp(m.from.roughness, m.to.roughness, k)
-      material.clearcoat = lerp(m.from.clearcoat, m.to.clearcoat, k)
-      material.clearcoatRoughness = lerp(m.from.clearcoatRoughness, m.to.clearcoatRoughness, k)
-      uniforms.uCrunch.value = lerp(m.from.crunch, m.to.crunch, k)
-      const thumb = lerp(m.from.thumb, m.to.thumb, k)
-      uniforms.uThumb.value.set(thumb * 1.5, thumb)
+      applyLook({
+        color: m.from.color.clone().lerp(m.to.color, k),
+        roughness: lerp(m.from.roughness, m.to.roughness, k),
+        clearcoat: lerp(m.from.clearcoat, m.to.clearcoat, k),
+        clearcoatRoughness: lerp(m.from.clearcoatRoughness, m.to.clearcoatRoughness, k),
+        transmission: lerp(m.from.transmission, m.to.transmission, k),
+        crunch: lerp(m.from.crunch, m.to.crunch, k),
+      })
       moving = true
     }
 
@@ -303,15 +361,29 @@ export function Slime() {
   })
 
   return (
-    <mesh
-      ref={mesh}
-      geometry={geometry}
-      material={material}
-      onPointerDown={onDown}
-      onPointerMove={onMove}
-      onPointerUp={onUp}
-      onPointerCancel={onUp}
-      onLostPointerCapture={onLostCapture}
-    />
+    <group>
+      <mesh
+        ref={mesh}
+        geometry={geometry}
+        material={material}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onLostPointerCapture={onLostCapture}
+      />
+      {BUBBLES.map(([x, y, z, r], i) => (
+        <mesh
+          key={i}
+          geometry={bubbleGeometry}
+          material={bubbleMaterial}
+          position={[x, TUB_FLOOR + y, z]}
+          scale={r}
+          raycast={() => null}
+        />
+      ))}
+      <mesh geometry={floorGeometry} material={floorMaterial} raycast={() => null} />
+      <mesh geometry={tubGeometry} material={tubMaterial} raycast={() => null} />
+    </group>
   )
 }

@@ -16,10 +16,10 @@ Status: planned. Nothing built yet.
 
 - **Style:** realistic but calm. Real-looking materials, rounded forms and soft studio lighting with gentle reflections. Detail comes from the materials, not from busy decoration. (Reference: a realistic WebGL candy with see-through cellophane.)
 - **Materials:**
-  - Slime: a soft, puffy pillow (a rounded slab with slightly wavy edges), like handmade slime pillows.
-  - Glossy slime: opaque pastel blue and very glossy, with crisp highlights.
-  - Butter slime: opaque warm cream, soft and matte.
-  - Crunchy slime: pale pink, with clearly visible foam-bead bumps.
+  - Slime: fills a clear, round, shallow plastic tub (thin, faintly frosted walls with a rolled rim) with a gently domed top.
+  - Glossy slime: clear aqua "ramune" jelly, see-through with soft refraction, a glassy wet top and a few tiny suspended air bubbles. Thick parts read bluer.
+  - Butter slime: opaque warm cream, soft and matte, in the same tub.
+  - Crunchy slime: pale pink, with clearly visible foam-bead bumps, in the same tub.
   - Pop-it: dusty pink soft-touch silicone with a faint sheen and soft, realistic shadows.
   - Spinner: one soft, rounded tri-lobe body in near-black soft-touch rubber (matte, with a faint sheen on the rounded edges). Each lobe has a flat disc face inside a thin groove ring, and the centre cap is a raised two-tier rubber button. No chrome, no gloss.
 - **Palette:** muted, with one soft accent per toy, such as sage, clay, oat or dusty blue.
@@ -43,16 +43,17 @@ One toy with three textures, switched with three small swatches just above the d
 
 | Texture | Feel | Sound |
 |---|---|---|
-| Glossy | Stretchy, springs back slowly, keeps a faint impression for a moment | Wet smack and suction, with sticky air-bubble clicks while kneading |
-| Butter | Spreads smoothly, soft and matte | Gentle, airy press and a faint tacky release, no clicks |
-| Crunchy ("cracked butter") | Firmer, crackles under pressure | Crisp foam-bead crackle, continuous while dragging |
+| Glossy | Soft jelly: fingers sink in deep and it holds the shape | Wet smack and suction, with sticky air-bubble clicks while kneading |
+| Butter | Spreads smoothly into wide, soft folds | Gentle, airy press and a faint tacky release, no clicks |
+| Crunchy ("cracked butter") | Firmer and shallower, crackles under pressure | Crisp foam-bead crackle, continuous while dragging |
 
 Interactions:
-- Press and hold: two thumbs sink in side by side (no hands are drawn), leaving deep thumb-shaped wells with soft raised rims. With multi-touch, each finger is one thumb, up to two.
-- Drag: stretches the slime with the thumbs, then the thumbs slide through it.
-- Quick tap: a soft, sticky poke.
+- Press and hold: a fingertip sinks in (no hands are drawn), deeper the longer it is held. The slime it pushes aside piles up in soft raised folds round it. Each pointer is one finger, up to two with multi-touch.
+- Drag: the finger carves a furrow, pushing folds up beside and ahead of it, with drag sounds that come faster the faster it moves.
+- Quick tap: a soft, sticky poke. The keyboard poke dents the middle.
+- The slime keeps whatever shape it is pushed into. A few seconds after the last touch it very slowly smooths back flat over about half a minute (not with reduced motion).
 
-Each texture changes how the slime deforms, how fast it settles back, and its sound. No folding simulation.
+Each texture changes how deep and how fast a finger sinks, how the folds spread, and its sound.
 
 ### Pop-it
 
@@ -98,7 +99,7 @@ The pop-it starts fresh every visit. A fresh sheet is part of the fun.
 ## Performance
 
 - Target 60fps on an iPhone from about 3 years ago and on mid-range Android.
-- Lower the pixel ratio and use simpler shading on weak GPUs. If the frame rate drops, the slime uses a lighter mesh.
+- Lower the pixel ratio and use simpler shading on weak GPUs. If the frame rate drops, the slime uses a lighter mesh and the clear jelly turns opaque-ish (no see-through).
 - Stop rendering when nothing is moving or the tab is hidden, to save battery. People may leave it open.
 
 ## Tech

@@ -1,20 +1,17 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { SOUND_NAMES } from '../audio/soundNames'
-import { dampingRatio, SLIME, SLIME_TEXTURES } from './slimeTextures'
+import { SLIME, SLIME_TEXTURES } from './slimeTextures'
 
 describe('slime textures', () => {
   it('has glossy, butter and crunchy in that order', () => {
     expect(SLIME_TEXTURES).toEqual(['glossy', 'butter', 'crunchy'])
   })
 
-  it('glossy jiggles more than butter (lower damping ratio)', () => {
-    expect(dampingRatio(SLIME.glossy)).toBeLessThan(dampingRatio(SLIME.butter))
-  })
-
-  it('crunchy is the stiffest and the only crunchy one', () => {
-    expect(SLIME.crunchy.stiffness).toBeGreaterThan(SLIME.glossy.stiffness)
-    expect(SLIME.crunchy.stiffness).toBeGreaterThan(SLIME.butter.stiffness)
+  it('crunchy is the firmest (shallowest, quickest to sink) and the only crunchy one', () => {
+    expect(SLIME.crunchy.maxDepth).toBeLessThan(SLIME.glossy.maxDepth)
+    expect(SLIME.crunchy.maxDepth).toBeLessThan(SLIME.butter.maxDepth)
+    expect(SLIME.crunchy.sinkTime).toBeLessThan(SLIME.butter.sinkTime)
     expect(SLIME.crunchy.crunch).toBe(1)
     expect(SLIME.glossy.crunch).toBe(0)
     expect(SLIME.butter.crunch).toBe(0)
@@ -38,16 +35,21 @@ describe('slime textures', () => {
     }
   })
 
-  it('all are opaque; glossy is the shiniest and the only one that keeps an impression', () => {
-    for (const t of SLIME_TEXTURES) {
-      expect(SLIME[t]).not.toHaveProperty('transmission')
-      expect(SLIME[t].clearcoatRoughness).toBeGreaterThanOrEqual(0)
-    }
+  it('glossy is clear, glassy jelly; butter and crunchy are opaque', () => {
+    expect(SLIME.glossy.transmission).toBeGreaterThanOrEqual(0.9)
+    expect(SLIME.glossy.color).toBe('#9fe3ef')
+    expect(SLIME.butter.transmission).toBe(0)
+    expect(SLIME.crunchy.transmission).toBe(0)
     expect(SLIME.glossy.clearcoat).toBe(1)
     expect(SLIME.glossy.roughness).toBeLessThan(SLIME.crunchy.roughness)
     expect(SLIME.crunchy.roughness).toBeLessThan(SLIME.butter.roughness)
-    expect(SLIME.glossy.linger).toBeGreaterThan(0)
-    expect(SLIME.butter.linger).toBe(0)
-    expect(SLIME.crunchy.linger).toBe(0)
+  })
+
+  it('every texture has a fingertip-sized dent', () => {
+    for (const t of SLIME_TEXTURES) {
+      expect(SLIME[t].finger).toBeGreaterThan(0.15)
+      expect(SLIME[t].finger).toBeLessThan(0.4)
+      expect(SLIME[t].maxDepth).toBeGreaterThan(0)
+    }
   })
 })

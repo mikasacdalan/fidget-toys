@@ -1,112 +1,83 @@
 import * as THREE from 'three'
 import type { SlimeParams } from '../../lib/slimeTextures'
-
-/** Up to two thumbs press at once. */
-export const THUMBS = 2
+import type { JellyField } from '../../lib/jellyField'
 
 export type SlimeUniforms = {
-  /** Thumb centres on the footprint (local x, z). */
-  uPress: { value: THREE.Vector2[] }
-  /** Unit direction of each thumb's long axis (local x, z). */
-  uAxis: { value: THREE.Vector2[] }
-  /** How deep each thumb sinks, in world units. */
-  uDepth: { value: number[] }
-  /** How far each thumb drags the slime around it, in local units. */
-  uStretch: { value: THREE.Vector3[] }
-  /** Half-length and half-width of a thumb dent, in world units. */
-  uThumb: { value: THREE.Vector2 }
-  /** Height of the raised rim of displaced slime, as a share of the dent depth. */
-  uRim: { value: number }
+  /** The heightfield of the jelly's top surface (one float per cell). */
+  uField: { value: THREE.DataTexture }
+  /** Grid size of the heightfield, and its half-extent in world units. */
+  uN: { value: number }
+  uHalf: { value: number }
+  /** Height of the tub floor. */
+  uFloor: { value: number }
   /** 0 = smooth, 1 = foam beads. */
   uCrunch: { value: number }
-  /** The mesh's scale, so the dent can be measured in world units. */
-  uScale: { value: THREE.Vector3 }
 }
 
-export function createSlimeUniforms(): SlimeUniforms {
+/** The heightfield as a texture that shares the field's own buffer: set needsUpdate after changes. */
+export function createFieldTexture(field: JellyField): THREE.DataTexture {
+  const t = new THREE.DataTexture(field.h, field.n, field.n, THREE.RedFormat, THREE.FloatType)
+  // Sampled by hand (texelFetch), so float textures need no linear filtering support.
+  t.minFilter = THREE.NearestFilter
+  t.magFilter = THREE.NearestFilter
+  t.needsUpdate = true
+  return t
+}
+
+export function createSlimeUniforms(field: JellyField, texture: THREE.DataTexture): SlimeUniforms {
   return {
-    uPress: { value: [new THREE.Vector2(0, 0), new THREE.Vector2(0, 0)] },
-    uAxis: { value: [new THREE.Vector2(0, -1), new THREE.Vector2(0, -1)] },
-    uDepth: { value: [0, 0] },
-    uStretch: { value: [new THREE.Vector3(), new THREE.Vector3()] },
-    uThumb: { value: new THREE.Vector2(0.34, 0.24) },
-    uRim: { value: 0.13 },
+    uField: { value: texture },
+    uN: { value: field.n },
+    uHalf: { value: field.half },
+    uFloor: { value: field.floor },
     uCrunch: { value: 0 },
-    uScale: { value: new THREE.Vector3(1, 1, 1) },
   }
 }
 
 const VERT_HEAD = /* glsl */ `
 #include <common>
-uniform vec2 uPress[${THUMBS}];
-uniform vec2 uAxis[${THUMBS}];
-uniform float uDepth[${THUMBS}];
-uniform vec3 uStretch[${THUMBS}];
-uniform vec2 uThumb;
-uniform float uRim;
-uniform vec3 uScale;
+uniform sampler2D uField;
+uniform float uN;
+uniform float uHalf;
+uniform float uFloor;
+attribute float aT;
+attribute float aTop;
 varying vec3 vRest;
 
-// Elliptical distance from thumb i: 1.0 on the edge of the thumb's contact patch.
-float thumbR2(vec2 p, int i, float grow) {
-  vec2 d = p - uPress[i];
-  vec2 a = uAxis[i];
-  float u = dot(d, a) / (uThumb.x * grow);
-  float v = dot(d, vec2(-a.y, a.x)) / (uThumb.y * grow);
-  return u * u + v * v;
+float jTexel(ivec2 c) {
+  int last = int(uN) - 1;
+  return texelFetch(uField, clamp(c, ivec2(0), ivec2(last)), 0).r;
 }
 
-// Offset along the normal in world units: a deep, round-bottomed well with a soft raised rim.
-float slimeH(vec2 p) {
-  float h = 0.0;
-  for (int i = 0; i < ${THUMBS}; i++) {
-    float r2 = thumbR2(p, i, 1.0);
-    float well = exp(-pow(r2, 1.25));
-    float r = sqrt(r2);
-    float rim = exp(-(r - 1.55) * (r - 1.55) / 0.7);
-    h += uDepth[i] * (uRim * rim - well);
-  }
-  return h;
-}
-
-// How strongly the slime round thumb i is dragged along with it.
-float slimeS(vec2 p, int i) {
-  return exp(-thumbR2(p, i, 2.6));
+// Surface height at a point: bilinear between cell centres, as jellyField.surfaceAt.
+float jHeight(vec2 p) {
+  vec2 g = (p / (2.0 * uHalf) + 0.5) * uN - 0.5;
+  vec2 i = floor(g);
+  vec2 f = g - i;
+  ivec2 c = ivec2(i);
+  float a = jTexel(c);
+  float b = jTexel(c + ivec2(1, 0));
+  float d = jTexel(c + ivec2(0, 1));
+  float e = jTexel(c + ivec2(1, 1));
+  return mix(mix(a, b, f.x), mix(d, e, f.x), f.y);
 }
 `
 
 const NORMAL = /* glsl */ `
 #include <beginnormal_vertex>
-vec2 sP = position.xz;
-// Presses only act on the upper surface; the base stays planted on the table.
-float sUp = smoothstep(-0.15, 0.55, objectNormal.y);
-float sLift = smoothstep(0.02, 0.45, position.y);
-// Dent depth in world units: undo the mesh scale along the normal.
-float sK = 1.0 / length(uScale * objectNormal);
-float sH = slimeH(sP) * sUp * sK;
-const float sE = 0.004;
-vec3 sGH = vec3(slimeH(sP + vec2(sE, 0.0)) - slimeH(sP - vec2(sE, 0.0)), 0.0,
-                slimeH(sP + vec2(0.0, sE)) - slimeH(sP - vec2(0.0, sE))) / (2.0 * sE);
-vec3 sTilt = sUp * sK * sGH;
-vec3 sMove = vec3(0.0);
-for (int i = 0; i < ${THUMBS}; i++) {
-  float f = slimeS(sP, i) * sLift;
-  sMove += uStretch[i] * f;
-  vec3 gS = vec3(slimeS(sP + vec2(sE, 0.0), i) - slimeS(sP - vec2(sE, 0.0), i), 0.0,
-                 slimeS(sP + vec2(0.0, sE), i) - slimeS(sP - vec2(0.0, sE), i)) / (2.0 * sE);
-  // A sideways drag tilts the surface it drags: n' = n - grad(f) (s . n).
-  sTilt += sLift * gS * dot(uStretch[i], objectNormal);
+float jH = jHeight(position.xz);
+if (aTop > 0.5) {
+  float jE = 2.0 * uHalf / uN;
+  float jDx = jHeight(position.xz + vec2(jE, 0.0)) - jHeight(position.xz - vec2(jE, 0.0));
+  float jDz = jHeight(position.xz + vec2(0.0, jE)) - jHeight(position.xz - vec2(0.0, jE));
+  objectNormal = normalize(vec3(-jDx, 2.0 * jE, -jDz));
 }
-vec3 sTiltT = sTilt - dot(sTilt, objectNormal) * objectNormal;
-vec3 sRestNormal = objectNormal;
-objectNormal = normalize(objectNormal - sTiltT);
-vRest = position;
 `
 
 const BEGIN = /* glsl */ `
 #include <begin_vertex>
-transformed += sRestNormal * sH;
-transformed += sMove;
+transformed.y = uFloor + (jH - uFloor) * aT;
+vRest = transformed;
 `
 
 const FRAG_HEAD = /* glsl */ `
@@ -165,14 +136,22 @@ const FRAG_CLEARCOAT = /* glsl */ `
 #endif
 `
 
+/** Thickness and colour of the light passing through clear jelly: thick parts read bluer. */
+const JELLY_ATTENUATION = '#56c6d9'
+
 export function createSlimeMaterial(uniforms: SlimeUniforms, p: SlimeParams): THREE.MeshPhysicalMaterial {
   const m = new THREE.MeshPhysicalMaterial({
     color: p.color,
     roughness: p.roughness,
     clearcoat: p.clearcoat,
     clearcoatRoughness: p.clearcoatRoughness,
+    transmission: p.transmission,
+    thickness: 1.2,
+    ior: 1.37,
+    attenuationColor: new THREE.Color(JELLY_ATTENUATION),
+    attenuationDistance: 2,
+    specularIntensity: 1,
   })
-  uniforms.uThumb.value.set(p.thumb * 1.5, p.thumb)
   uniforms.uCrunch.value = p.crunch
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
@@ -187,4 +166,28 @@ export function createSlimeMaterial(uniforms: SlimeUniforms, p: SlimeParams): TH
       .replace('#include <clearcoat_normal_fragment_maps>', FRAG_CLEARCOAT)
   }
   return m
+}
+
+/** Faintly frosted clear plastic. Plain transparency, not transmission: the jelly inside is the transmissive one. */
+export function createTubMaterial(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    color: '#eef8f9',
+    roughness: 0.28,
+    metalness: 0,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.2,
+    transparent: true,
+    opacity: 0.3,
+    depthWrite: false,
+  })
+}
+
+/** Tiny suspended air bubbles: opaque, so the jelly's transmission pass sees (and refracts) them. */
+export function createBubbleMaterial(): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color: '#f2fdff', roughness: 0.05, metalness: 0, envMapIntensity: 1.6 })
+}
+
+/** The tub's inside floor: pale, faintly frosted plastic. */
+export function createFloorMaterial(): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color: '#f4f7f6', roughness: 0.55, metalness: 0 })
 }
