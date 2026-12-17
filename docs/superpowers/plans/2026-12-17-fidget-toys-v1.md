@@ -1614,7 +1614,7 @@ export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
         <Lightformer form="ring" intensity={0.6} position={[0, 6, -4]} scale={3} />
       </Environment>
       {children}
-      <ContactShadows key={toy} position={[0, 0, 0]} opacity={0.32} blur={2.6} scale={9} far={2.5} resolution={256} frames={1} />
+      <ContactShadows key={`shadow-${toy}`} position={[0, 0, 0]} opacity={0.32} blur={2.6} scale={9} far={2.5} resolution={256} frames={1} />
     </Canvas>
   )
 }
