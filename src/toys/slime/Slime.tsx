@@ -16,7 +16,7 @@ import {
   createSlimeUniforms,
   createTubMaterial,
 } from './slimeMaterial'
-import { createJellyGeometry, createTubFloorGeometry, createTubGeometry, JELLY_R, jellyRestAt, TUB_FLOOR } from './tubGeometry'
+import { createJellyGeometry, createTubFloorGeometry, createTubGeometry, JELLY_R, jellyRestAt, TUB_FLOOR, TUB_H } from './tubGeometry'
 
 const POKE_MS = 180
 const MORPH_S = 0.4
@@ -24,6 +24,17 @@ const MORPH_S = 0.4
 const MAX_FINGERS = 2
 /** Heightfield resolution. */
 const FIELD_N = 128
+/**
+ * Heavy, viscous jelly: folds slump to no steeper than this (rise over run), are smoothed a little
+ * every stamp, and never pile up past just below the rim (a little above rest in the domed middle).
+ * Over the band inside the wall they ease out to rest, so the jelly meets the wall cleanly; the band
+ * is wide enough that easing out is gentler than the slope limit.
+ */
+const FOLD_MAX_SLOPE = 1
+const FOLD_SMOOTH = 0.15
+const FOLD_CAP_BELOW_RIM = 0.03
+const FOLD_MIN_HEADROOM = 0.08
+const WALL_MARGIN = 0.24
 /** A press starts this deep, then sinks towards the texture's full depth while held. */
 const START_DEPTH = 0.16
 /** A dent's walls curve up to just above the rest surface at the fingertip's edge. */
@@ -112,6 +123,10 @@ export function Slime() {
         radius: JELLY_R,
         floor: TUB_FLOOR + 0.04,
         restAt: jellyRestAt,
+        maxSlope: FOLD_MAX_SLOPE,
+        smooth: FOLD_SMOOTH,
+        capAt: (x, z) => Math.max(TUB_H - FOLD_CAP_BELOW_RIM, jellyRestAt(x, z) + FOLD_MIN_HEADROOM),
+        wallMargin: WALL_MARGIN,
       }),
     [],
   )

@@ -84,3 +84,112 @@ describe('jelly field', () => {
     expect(surfaceAt(f, 1.55, 1.55)).toBeCloseTo(0.8, 6)
   })
 })
+
+describe('jelly field: heavy, rounded folds that meet the wall cleanly', () => {
+  const R = 1.6
+  const CAP = 0.95
+  const MAX_SLOPE = 1.1
+  const MARGIN = 0.22
+  const restAt = (x: number, z: number) => 0.8 + 0.1 * (1 - (x * x + z * z) / (R * R))
+  const settled = () =>
+    createJellyField({
+      n: 96,
+      half: R,
+      radius: R,
+      floor: 0.05,
+      restAt,
+      maxSlope: MAX_SLOPE,
+      capAt: (x, z) => Math.max(CAP, restAt(x, z) + 0.06),
+      wallMargin: MARGIN,
+      smooth: 0.15,
+    })
+
+  /** Drags a finger along a path, stamping as the slime does: round the wall, then back and forth over one spot. */
+  const longDrag = (f: ReturnType<typeof settled>) => {
+    const r = 0.27
+    const stamp = (x: number, z: number, dx: number, dz: number) =>
+      stampFinger(f, { x, z, r, tipY: restAt(x, z) - 0.5, topY: restAt(x, z) + 0.02, dirX: dx, dirZ: dz, ahead: 1.6 })
+    // Out from the centre to the wall, then along it.
+    for (let s = 0; s <= 40; s++) stamp(((R - r * 0.5) * s) / 40, 0, 1, 0)
+    const ring = R - r * 0.5
+    for (let s = 0; s <= 120; s++) {
+      const a = (s / 120) * Math.PI
+      stamp(ring * Math.cos(a), ring * Math.sin(a), -Math.sin(a), Math.cos(a))
+    }
+    // Repeated strokes over the same area, towards the wall.
+    for (let rep = 0; rep < 6; rep++) {
+      for (let s = 0; s <= 30; s++) stamp(0.2 + (ring - 0.2) * (s / 30), 0.5, 1, 0)
+    }
+  }
+
+  const cellXZ = (f: ReturnType<typeof settled>, k: number) => {
+    const i = k % f.n
+    const j = Math.floor(k / f.n)
+    return [-f.half + (i + 0.5) * f.cell, -f.half + (j + 0.5) * f.cell]
+  }
+
+  it('after a long drag, no fold is steeper than the slope limit', () => {
+    const f = settled()
+    longDrag(f)
+    let worst = 0
+    const { n, h, rest, inside } = f
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const k = j * n + i
+        if (!inside[k]) continue
+        for (const m of [i < n - 1 ? k + 1 : -1, j < n - 1 ? k + n : -1]) {
+          if (m < 0 || !inside[m]) continue
+          // Folds: the higher of the two is pushed-out jelly (dents keep their fingertip shape).
+          const hi = h[k] >= h[m] ? k : m
+          if (h[hi] - rest[hi] <= 1e-4) continue
+          worst = Math.max(worst, Math.abs(h[k] - h[m]) / f.cell)
+        }
+      }
+    }
+    expect(worst).toBeLessThanOrEqual(MAX_SLOPE * 1.05)
+  })
+
+  it('the jelly never piles up past its cap', () => {
+    const f = settled()
+    longDrag(f)
+    let over = 0
+    for (let k = 0; k < f.h.length; k++) {
+      if (!f.inside[k]) continue
+      const [x, z] = cellXZ(f, k)
+      over = Math.max(over, f.h[k] - Math.max(CAP, restAt(x, z) + 0.06))
+    }
+    expect(over).toBeLessThanOrEqual(1e-4)
+  })
+
+  it('keeps its volume through a long drag', () => {
+    const f = settled()
+    const before = volume(f)
+    longDrag(f)
+    expect(Math.abs(volume(f) - before) / before).toBeLessThan(0.01)
+  })
+
+  it('cells against the tub wall stay at rest, so the jelly meets the wall cleanly', () => {
+    const f = settled()
+    longDrag(f)
+    let worst = 0
+    for (let k = 0; k < f.h.length; k++) {
+      if (!f.inside[k]) continue
+      const [x, z] = cellXZ(f, k)
+      if (R - Math.hypot(x, z) > f.cell * 1.5) continue
+      worst = Math.max(worst, Math.abs(f.h[k] - f.rest[k]))
+    }
+    expect(worst).toBeLessThan(0.01)
+    // And the surface right at the rim (as the rim vertices sample it) is at rest all the way round.
+    for (let a = 0; a < Math.PI * 2; a += 0.05) {
+      const x = R * Math.cos(a)
+      const z = R * Math.sin(a)
+      expect(Math.abs(surfaceAt(f, x, z) - restAt(x, z))).toBeLessThan(0.01)
+    }
+  })
+
+  it('the shape is kept after the finger lifts', () => {
+    const f = settled()
+    stampFinger(f, { x: 0, z: 0, r: 0.27, tipY: 0.45, topY: 0.92 })
+    expect(surfaceAt(f, 0, 0)).toBeLessThan(0.6)
+  })
+})

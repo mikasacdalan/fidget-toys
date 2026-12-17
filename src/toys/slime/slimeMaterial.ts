@@ -17,7 +17,8 @@ export type SlimeUniforms = {
 /** The heightfield as a texture that shares the field's own buffer: set needsUpdate after changes. */
 export function createFieldTexture(field: JellyField): THREE.DataTexture {
   const t = new THREE.DataTexture(field.h, field.n, field.n, THREE.RedFormat, THREE.FloatType)
-  // Sampled by hand (texelFetch), so float textures need no linear filtering support.
+  // Sampled by hand (texelFetch, bilinear in the shader), so float textures need no linear
+  // filtering support: the nearest filter here never shows as steps.
   t.minFilter = THREE.NearestFilter
   t.magFilter = THREE.NearestFilter
   t.needsUpdate = true
@@ -67,9 +68,15 @@ const NORMAL = /* glsl */ `
 #include <beginnormal_vertex>
 float jH = jHeight(position.xz);
 if (aTop > 0.5) {
-  float jE = 2.0 * uHalf / uN;
-  float jDx = jHeight(position.xz + vec2(jE, 0.0)) - jHeight(position.xz - vec2(jE, 0.0));
-  float jDz = jHeight(position.xz + vec2(0.0, jE)) - jHeight(position.xz - vec2(0.0, jE));
+  // Smoothed central differences (a Sobel kernel) a little over a cell apart, so the bilinear
+  // field's creases along cell edges do not show as facets in the highlights.
+  float jE = 1.25 * 2.0 * uHalf / uN;
+  float jPP = jHeight(position.xz + vec2(jE, jE));
+  float jPM = jHeight(position.xz + vec2(jE, -jE));
+  float jMP = jHeight(position.xz + vec2(-jE, jE));
+  float jMM = jHeight(position.xz + vec2(-jE, -jE));
+  float jDx = 0.5 * (jHeight(position.xz + vec2(jE, 0.0)) - jHeight(position.xz - vec2(jE, 0.0))) + 0.25 * (jPP + jPM - jMP - jMM);
+  float jDz = 0.5 * (jHeight(position.xz + vec2(0.0, jE)) - jHeight(position.xz - vec2(0.0, jE))) + 0.25 * (jPP + jMP - jPM - jMM);
   objectNormal = normalize(vec3(-jDx, 2.0 * jE, -jDz));
 }
 `

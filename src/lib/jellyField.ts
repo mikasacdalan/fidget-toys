@@ -18,6 +18,17 @@ export type JellyField = {
   inside: Uint8Array
   /** Scratch buffer for relaxing. */
   scratch: Float32Array
+  /**
+   * How much each cell may move from rest: 1 well inside, easing to 0 at the tub wall, so the jelly
+   * always meets the wall at its rest height and the rim never sees a fold.
+   */
+  fade: Float32Array
+  /** Highest each cell may pile up to (eases down to its rest height at the wall). */
+  cap: Float32Array
+  /** Steepest a fold may be, as rise over run between neighbouring cells (Infinity: no limit). */
+  maxSlope: number
+  /** How much each stamp smooths the folds (0..0.25). */
+  smooth: number
 }
 
 export type JellyFieldOptions = {
@@ -29,22 +40,57 @@ export type JellyFieldOptions = {
   floor: number
   /** Rest surface height at a point. */
   restAt: (x: number, z: number) => number
+  /** Steepest a fold may be (rise over run). Steeper folds slump, sand-pile style. Default: no limit. */
+  maxSlope?: number
+  /** Highest the jelly may pile up to at a point. Default: no cap. */
+  capAt?: (x: number, z: number) => number
+  /** Width of the band inside the tub wall over which folds and dents fade out. Default: none. */
+  wallMargin?: number
+  /** How much each stamp smooths the folds into soft, rounded ones (0..0.25). Default: none. */
+  smooth?: number
 }
+
+/** Cells next to the tub wall that always stay at rest, so the rim only ever sees the rest surface. */
+const WALL_PINNED = 1.5
 
 export function createJellyField(o: JellyFieldOptions): JellyField {
   const { n, half } = o
   const cell = (2 * half) / n
   const rest = new Float32Array(n * n)
   const inside = new Uint8Array(n * n)
+  const fade = new Float32Array(n * n)
+  const cap = new Float32Array(n * n)
+  const margin = o.wallMargin ?? 0
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
+      const k = j * n + i
       const x = -half + (i + 0.5) * cell
       const z = -half + (j + 0.5) * cell
-      rest[j * n + i] = o.restAt(x, z)
-      inside[j * n + i] = Math.hypot(x, z) <= o.radius ? 1 : 0
+      const toWall = o.radius - Math.hypot(x, z)
+      rest[k] = o.restAt(x, z)
+      inside[k] = toWall >= 0 ? 1 : 0
+      if (!inside[k]) continue
+      // The outermost cells (those the rim's vertices sample) stay at rest; then folds ease in.
+      const t = margin > 0 ? Math.min(1, Math.max(0, toWall - WALL_PINNED * cell) / margin) : 1
+      fade[k] = t * t * (3 - 2 * t)
+      const top = o.capAt ? Math.max(rest[k], o.capAt(x, z)) : Infinity
+      cap[k] = top === Infinity ? Infinity : rest[k] + (top - rest[k]) * fade[k]
     }
   }
-  return { n, half, cell, floor: o.floor, rest, h: rest.slice(), inside, scratch: new Float32Array(n * n) }
+  return {
+    n,
+    half,
+    cell,
+    floor: o.floor,
+    rest,
+    h: rest.slice(),
+    inside,
+    scratch: new Float32Array(n * n),
+    fade,
+    cap,
+    maxSlope: o.maxSlope ?? Infinity,
+    smooth: o.smooth ?? 0,
+  }
 }
 
 /** Surface height at a point, bilinear between cell centres (as the shader samples it). */
@@ -136,14 +182,16 @@ export function stampFinger(f: JellyField, finger: Finger): number {
       if (d < r) {
         // Round at the bottom, level with the top at the edge: 2s² - s⁴.
         const s2 = (d * d) / (r * r)
+        // Near the tub wall the dent fades out, so the jelly meets the wall at rest.
         const fingerY = tipY + rise * (2 * s2 - s2 * s2)
-        if (h[k] > fingerY) {
-          removed += h[k] - fingerY
-          h[k] = fingerY
+        const target = f.rest[k] + (Math.min(fingerY, h[k]) - f.rest[k]) * f.fade[k]
+        if (h[k] > target) {
+          removed += h[k] - target
+          h[k] = target
         }
       } else if (d < reach) {
         const t = (d / r - FOLD_AT) / FOLD_WIDTH
-        weights += Math.exp(-t * t) * (1 + ahead * Math.max(0, (cx * dx + cz * dz) / d))
+        weights += f.fade[k] * Math.exp(-t * t) * (1 + ahead * Math.max(0, (cx * dx + cz * dz) / d))
       }
     }
   }
@@ -159,11 +207,132 @@ export function stampFinger(f: JellyField, finger: Finger): number {
       const d = Math.hypot(cx, cz)
       if (d < r || d >= reach) continue
       const t = (d / r - FOLD_AT) / FOLD_WIDTH
-      h[k] += share * Math.exp(-t * t) * (1 + ahead * Math.max(0, (cx * dx + cz * dz) / d))
+      h[k] += share * f.fade[k] * Math.exp(-t * t) * (1 + ahead * Math.max(0, (cx * dx + cz * dz) / d))
     }
   }
   for (let pass = 0; pass < CREASE_PASSES; pass++) softenCrease(f, x, z, r, i0, i1, j0, j1)
+  settle(f, x, z, r, i0, i1, j0, j1)
   return removed
+}
+
+/** Cells round a stamp's own area that settling may reach. */
+const SETTLE_PAD = 8
+/** Most slumping sweeps per stamp; it usually settles in far fewer. */
+const TALUS_SWEEPS = 40
+const TALUS_TOL = 1e-5
+const SMOOTH_PASSES = 2
+
+/**
+ * Lets the jelly pushed out by a stamp settle like something heavy and viscous: anything piled past
+ * its cap is spread to lower jelly nearby, the folds are smoothed, and any fold steeper than the
+ * slope limit slumps downhill (sand-pile style) until it is not. Only pushed-out jelly moves (dents
+ * keep their fingertip shape), nothing moves into the cells against the wall, and volume is kept.
+ */
+function settle(f: JellyField, x: number, z: number, r: number, i0: number, i1: number, j0: number, j1: number) {
+  if (f.smooth > 0) for (let p = 0; p < SMOOTH_PASSES; p++) smoothFolds(f, i0, i1, j0, j1)
+  spreadOverCap(f, x, z, r, i0, i1, j0, j1)
+  // Last, as it never lifts a cell past its cap: nothing is left steeper than the limit. It reaches a
+  // little past the stamp, so a slumping fold can spread out beyond it.
+  const { n } = f
+  const p = SETTLE_PAD
+  if (f.maxSlope !== Infinity) slump(f, Math.max(0, i0 - p), Math.min(n - 1, i1 + p), Math.max(0, j0 - p), Math.min(n - 1, j1 + p))
+}
+
+/** Takes anything above the cap and spreads it over nearby folds and level jelly, in proportion to their headroom. */
+function spreadOverCap(f: JellyField, x: number, z: number, r: number, i0: number, i1: number, j0: number, j1: number) {
+  const { n, cell, h, rest, cap, inside } = f
+  let excess = 0
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const k = j * n + i
+      if (inside[k] && h[k] > cap[k]) {
+        excess += h[k] - cap[k]
+        h[k] = cap[k]
+      }
+    }
+  }
+  if (excess <= 0) return
+  // Not into the dent under the finger, nor into other dents: only onto jelly at or above rest.
+  const room = (k: number, i: number, j: number) => {
+    if (!inside[k] || h[k] < rest[k] - 1e-6) return 0
+    if (Math.hypot(-f.half + (i + 0.5) * cell - x, -f.half + (j + 0.5) * cell - z) < r * 1.1) return 0
+    return Math.max(0, cap[k] - h[k])
+  }
+  let total = 0
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) total += room(j * n + i, i, j)
+  if (total <= 0) return
+  const k0 = Math.min(1, excess / total)
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const k = j * n + i
+      h[k] += room(k, i, j) * k0
+    }
+  }
+}
+
+/** Diffuses the folds (height above rest) between neighbouring cells that are both at or above rest. */
+function smoothFolds(f: JellyField, i0: number, i1: number, j0: number, j1: number) {
+  const { n, h, rest, inside, fade } = f
+  const flow = (a: number, b: number) => {
+    if (!inside[b]) return
+    const da = h[a] - rest[a]
+    const db = h[b] - rest[b]
+    if (da < 0 || db < 0) return
+    const q = f.smooth * Math.min(fade[a], fade[b]) * (da - db)
+    h[a] -= q
+    h[b] += q
+  }
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const k = j * n + i
+      if (!inside[k]) continue
+      if (i < i1) flow(k, k + 1)
+      if (j < j1) flow(k, k + n)
+    }
+  }
+}
+
+/**
+ * Sand-pile slumping: wherever pushed-out jelly stands more than the slope limit above a neighbour,
+ * half the difference flows down to it (never taking the higher cell below rest, nor the lower one
+ * past its cap). Sweeps until nothing is steeper than the limit.
+ */
+function slump(f: JellyField, i0: number, i1: number, j0: number, j1: number) {
+  const { n, h, rest, cap, inside } = f
+  const step = f.maxSlope * f.cell
+  let worst = 0
+  const flow = (a: number, b: number) => {
+    if (!inside[b]) return
+    let hi = a
+    let lo = b
+    if (h[b] > h[a]) {
+      hi = b
+      lo = a
+    }
+    const over = h[hi] - h[lo] - step
+    if (over <= TALUS_TOL) return
+    const q = Math.min(over / 2, h[hi] - rest[hi], cap[lo] - h[lo])
+    if (q <= 0) return
+    worst = Math.max(worst, over)
+    h[hi] -= q
+    h[lo] += q
+  }
+  for (let sweep = 0; sweep < TALUS_SWEEPS; sweep++) {
+    worst = 0
+    // Alternate the sweep direction so material is not dragged one way.
+    const back = sweep % 2 === 1
+    for (let jj = j0; jj <= j1; jj++) {
+      const j = back ? j1 - (jj - j0) : jj
+      for (let ii = i0; ii <= i1; ii++) {
+        const i = back ? i1 - (ii - i0) : ii
+        const k = j * n + i
+        if (!inside[k]) continue
+        if (i < i1) flow(k, k + 1)
+        if (j < j1) flow(k, k + n)
+      }
+    }
+    if (worst <= TALUS_TOL) break
+  }
 }
 
 /** How strongly the crease round a dent is softened each stamp (stable below 0.25). */
@@ -183,7 +352,7 @@ function softenCrease(f: JellyField, x: number, z: number, r: number, i0: number
   }
   const flow = (a: number, b: number, wa: number, wb: number) => {
     if (!inside[b]) return
-    const w = (CREASE_SOFTEN * (wa + wb)) / 2
+    const w = ((CREASE_SOFTEN * (wa + wb)) / 2) * Math.min(f.fade[a], f.fade[b])
     if (w < 1e-3) return
     const q = w * (h[a] - f.rest[a] - (h[b] - f.rest[b]))
     h[a] -= q
@@ -225,7 +394,8 @@ export function relaxStep(f: JellyField, smooth: number, decay: number): number 
       sum += i < n - 1 && inside[k + 1] ? h[k + 1] - rest[k + 1] : d
       sum += j > 0 && inside[k - n] ? h[k - n] - rest[k - n] : d
       sum += j < n - 1 && inside[k + n] ? h[k + n] - rest[k + n] : d
-      const next = (d + smooth * (sum / 4 - d)) * (1 - decay)
+      // Against the tub wall the jelly always sits at rest.
+      const next = (d + smooth * (sum / 4 - d)) * (1 - decay) * f.fade[k]
       scratch[k] = next
       max = Math.max(max, Math.abs(next))
     }
