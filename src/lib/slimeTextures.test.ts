@@ -33,4 +33,14 @@ describe('slime textures', () => {
       }
     }
   })
+
+  it('glossy is see-through, crunchy partly, butter opaque', () => {
+    expect(SLIME.glossy.transmission).toBeGreaterThan(SLIME.crunchy.transmission)
+    expect(SLIME.crunchy.transmission).toBeGreaterThan(0)
+    expect(SLIME.butter.transmission).toBe(0)
+    for (const t of SLIME_TEXTURES) {
+      expect(SLIME[t].ior).toBeGreaterThanOrEqual(1)
+      expect(SLIME[t].thickness).toBeGreaterThanOrEqual(0)
+    }
+  })
 })

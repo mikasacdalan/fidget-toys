@@ -9,6 +9,12 @@ export type SlimeParams = {
   color: string
   roughness: number
   clearcoat: number
+  /** 0 = opaque, 1 = fully see-through jelly. */
+  transmission: number
+  /** How thick the see-through body reads, in world units (affects tint and refraction). */
+  thickness: number
+  /** Index of refraction: 1.33 is water, 1.5 is glass. */
+  ior: number
   /** Spring stiffness: higher settles back faster. */
   stiffness: number
   /** Spring damping: lower jiggles more. */
@@ -30,6 +36,9 @@ export const SLIME: Record<SlimeTexture, SlimeParams> = {
     color: '#b9cfd6',
     roughness: 0.15,
     clearcoat: 1,
+    transmission: 0.92,
+    thickness: 1.2,
+    ior: 1.38,
     stiffness: 60,
     damping: 5,
     maxDepth: 0.35,
@@ -43,6 +52,9 @@ export const SLIME: Record<SlimeTexture, SlimeParams> = {
     color: '#ead9b8',
     roughness: 0.75,
     clearcoat: 0,
+    transmission: 0,
+    thickness: 0,
+    ior: 1.4,
     stiffness: 35,
     damping: 9,
     maxDepth: 0.4,
@@ -56,6 +68,9 @@ export const SLIME: Record<SlimeTexture, SlimeParams> = {
     color: '#d9c3b0',
     roughness: 0.6,
     clearcoat: 0.2,
+    transmission: 0.35,
+    thickness: 0.8,
+    ior: 1.4,
     stiffness: 90,
     damping: 12,
     maxDepth: 0.25,
