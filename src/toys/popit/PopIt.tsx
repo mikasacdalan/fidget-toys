@@ -363,7 +363,7 @@ export function PopIt() {
       if (next === g) return
       gridRef.current = next
       setGrid(next)
-      playAny(['pop-1', 'pop-2', 'pop-3', 'pop-4', 'pop-5'])
+      playAny(['pop-1', 'pop-2', 'pop-3', 'pop-4', 'pop-5', 'pop-6'])
       markHintSeen('popit')
       if (allPopped(next)) startFlip()
     },

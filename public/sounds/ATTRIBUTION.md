@@ -8,7 +8,7 @@ sharing the site widely if the audio needs to be cleared.
 | Files | Source | Section |
 |---|---|---|
 | `spin-loop.wav` | https://www.youtube.com/watch?v=CeJfN0OOaFs | 0:03.2 to 0:09.2, folded into a seamless 6 s loop |
-| `pop-1` to `pop-5` | https://www.youtube.com/watch?v=Tbru7zTkkRM | five pops between 1:31 and 1:34 |
+| `pop-1` to `pop-6` | https://www.youtube.com/watch?v=Tbru7zTkkRM | six single pops between 1:32.1 and 1:32.8 |
 | `squish-glossy-*`, `release-glossy`, `poke` | https://www.youtube.com/shorts/paigYxh-LI4 | the clear ramune jelly, 0:08 to 0:13 |
 | `click-glossy-*` | same short | the watery, jiggly slime, 0:38 to 0:40 |
 | `squish-butter-*`, `release-butter` | same short | the clay slime, 0:19 to 0:23 |

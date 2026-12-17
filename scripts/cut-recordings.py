@@ -11,12 +11,14 @@ PEAK = 10 ** (-3 / 20)
 # name: (clip, start s, length s, extra ffmpeg filter)
 QUIET = 'highpass=f=90,afftdn=nr=12:nf=-60,volume=26dB,alimiter=limit=0.4:attack=2:release=60:level=false'
 CUTS = {
-    # pop video, 1:31-1:34 section
-    'pop-1': ('pop-exact.wav', 0.080, 0.24, 'highpass=f=60'),
-    'pop-2': ('pop-exact.wav', 1.100, 0.24, 'highpass=f=60'),
-    'pop-3': ('pop-exact.wav', 1.415, 0.24, 'highpass=f=60'),
-    'pop-4': ('pop-exact.wav', 1.663, 0.24, 'highpass=f=60'),
-    'pop-5': ('pop-exact.wav', 2.049, 0.24, 'highpass=f=60'),
+    # pop video, 1:31-1:34 section. Each cut starts 2 ms before a pop's onset (found in the
+    # >1.5 kHz band) and stops before the next pop. The first event in the section is a hum, not a pop.
+    'pop-1': ('pop-exact.wav', 1.105, 0.15, 'highpass=f=60'),
+    'pop-2': ('pop-exact.wav', 1.420, 0.15, 'highpass=f=60'),
+    'pop-3': ('pop-exact.wav', 1.659, 0.15, 'highpass=f=60'),
+    'pop-4': ('pop-exact.wav', 1.901, 0.14, 'highpass=f=60'),
+    'pop-5': ('pop-exact.wav', 2.429, 0.15, 'highpass=f=60'),
+    'pop-6': ('pop-exact.wav', 2.647, 0.15, 'highpass=f=60'),
     # slime short: clear ramune jelly (6-13 s) and watery jiggly slime (37-40 s)
     'squish-glossy-1': ('slime.wav', 11.27, 0.42, QUIET),
     'squish-glossy-2': ('slime.wav', 12.37, 0.48, QUIET),
