@@ -6,8 +6,9 @@ import { useLive } from '../state/live'
 export function useKeyboard() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target as HTMLElement | null
+      if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
       if (e.key === ' ' && target?.closest?.('button')) return
       const action = keyToAction(e.key, useApp.getState().toy)
       if (!action) return
