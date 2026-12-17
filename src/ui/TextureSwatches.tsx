@@ -15,7 +15,10 @@ export function TextureSwatches() {
           aria-label={SLIME[t].label}
           className="swatch"
           style={{ '--swatch': SLIME[t].color } as CSSProperties}
-          onClick={() => setTexture(t)}
+          onClick={(e) => {
+            setTexture(t)
+            if (e.detail > 0) e.currentTarget.blur()
+          }}
         />
       ))}
     </div>

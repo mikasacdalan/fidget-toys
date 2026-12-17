@@ -64,6 +64,12 @@ export function stopSpinLoop() {
   }
 }
 
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopSpinLoop()
+  })
+}
+
 /** Starts, adjusts or stops the spinner whirr for the current angular velocity. */
 export function updateSpinLoop(omega: number) {
   if (muted) return stopSpinLoop()

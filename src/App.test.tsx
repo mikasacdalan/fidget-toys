@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./scene/Stage', () => ({ Stage: () => null }))
 vi.mock('./audio/sounds', () => ({
@@ -12,6 +12,12 @@ vi.mock('./audio/sounds', () => ({
 }))
 
 import { App } from './App'
+import { useApp } from './state/store'
+
+beforeEach(() => {
+  localStorage.clear()
+  useApp.setState(useApp.getInitialState())
+})
 
 describe('App', () => {
   it('shows the wordmark, sound toggle and dock', () => {
@@ -24,5 +30,11 @@ describe('App', () => {
   it('shows slime swatches only on slime', () => {
     render(<App />)
     expect(screen.getByRole('group', { name: 'Slime texture' })).toBeInTheDocument()
+  })
+
+  it('hides slime swatches on other toys', () => {
+    act(() => useApp.getState().setToy('popit'))
+    render(<App />)
+    expect(screen.queryByRole('group', { name: 'Slime texture' })).toBeNull()
   })
 })

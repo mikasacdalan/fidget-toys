@@ -39,7 +39,10 @@ export function Dock() {
           className="dock-btn"
           aria-label={TOY_META[t].label}
           aria-pressed={t === toy}
-          onClick={() => setToy(t)}
+          onClick={(e) => {
+            setToy(t)
+            if (e.detail > 0) e.currentTarget.blur()
+          }}
         >
           {ICONS[t]}
         </button>

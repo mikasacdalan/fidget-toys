@@ -205,6 +205,9 @@ export function PopIt() {
         recordPoint(e)
       }}
       onPointerMove={onMove}
+      onPointerLeave={() => {
+        lastPoint.current = null
+      }}
     >
       <group position={[0, THICK / 2, 0]}>
         <group ref={spin}>

@@ -21,6 +21,14 @@ describe('Dock', () => {
     expect(screen.getByRole('button', { name: 'Slime' })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('blurs the button after a pointer click', () => {
+    render(<Dock />)
+    const button = screen.getByRole('button', { name: 'Pop-it' })
+    button.focus()
+    fireEvent.click(button, { detail: 1 })
+    expect(button).not.toBe(document.activeElement)
+  })
+
   it('switches toy on click', () => {
     render(<Dock />)
     fireEvent.click(screen.getByRole('button', { name: 'Pop-it' }))
