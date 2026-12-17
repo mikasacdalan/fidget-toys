@@ -1,26 +1,30 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { RoundedBox } from '@react-three/drei'
 import { angleDelta, clampOmega, flickOmega, omegaToRpm, stepSpin, type AngleSample } from '../../lib/spinnerPhysics'
 import { capturePointer, releasePointer } from '../../lib/pointer'
 import { updateSpinLoop, stopSpinLoop } from '../../audio/sounds'
 import { useApp } from '../../state/store'
 import { useLive } from '../../state/live'
 
-const HEIGHT = 0.3
-const LOBE_DIST = 0.85
-const LOBE_ANGLES = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3]
+import {
+  BODY_GEOMETRY,
+  CAP_GEOMETRY,
+  FACE_GEOMETRY,
+  GROOVE_GEOMETRY,
+  HEIGHT,
+  LOBE_ANGLES,
+  LOBE_DIST,
+  LOBE_RADIUS,
+} from './spinnerGeometry'
+
 const TOP_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -HEIGHT)
 const KEY_BOOST = 15
 
-const BODY_MATERIAL = new THREE.MeshPhysicalMaterial({ color: '#a9bccf', metalness: 0.5, roughness: 0.38, clearcoat: 0.3, clearcoatRoughness: 0.4 })
-const CHROME_MATERIAL = new THREE.MeshStandardMaterial({ color: '#dfe3e7', roughness: 0.12, metalness: 1 })
-const CAP_MATERIAL = new THREE.MeshPhysicalMaterial({ color: '#e9e4dc', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15 })
-const CENTRE_GEOMETRY = new THREE.CylinderGeometry(0.5, 0.5, HEIGHT, 48)
-const LOBE_GEOMETRY = new THREE.CylinderGeometry(0.55, 0.55, HEIGHT, 48)
-const WEIGHT_GEOMETRY = new THREE.CylinderGeometry(0.3, 0.3, HEIGHT + 0.02, 40)
-const CAP_GEOMETRY = new THREE.CylinderGeometry(0.28, 0.28, HEIGHT + 0.06, 40)
+// Soft-touch black rubber: matte, with a faint sheen so the rounded edges catch soft light.
+const BODY_MATERIAL = new THREE.MeshPhysicalMaterial({ color: '#232325', roughness: 0.76, metalness: 0, sheen: 0.4, sheenRoughness: 0.6, sheenColor: '#a4a4ab' })
+const CAP_MATERIAL = new THREE.MeshPhysicalMaterial({ color: '#232325', roughness: 0.68, metalness: 0, sheen: 0.4, sheenRoughness: 0.6, sheenColor: '#a4a4ab' })
+const GROOVE_MATERIAL = new THREE.MeshStandardMaterial({ color: '#121214', roughness: 0.95, metalness: 0 })
 
 const now = () => performance.now() / 1000
 
@@ -126,30 +130,18 @@ export function Spinner() {
   return (
     <group onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={onLostCapture}>
       <group ref={group} position={[0, HEIGHT / 2, 0]}>
-        <mesh geometry={CENTRE_GEOMETRY} material={BODY_MATERIAL} />
+        <mesh geometry={BODY_GEOMETRY} material={BODY_MATERIAL} />
         {LOBE_ANGLES.map((a) => (
-          <group key={a} position={[Math.cos(a) * LOBE_DIST, 0, -Math.sin(a) * LOBE_DIST]}>
-            <mesh geometry={LOBE_GEOMETRY} material={BODY_MATERIAL} />
-            <mesh geometry={WEIGHT_GEOMETRY} material={CHROME_MATERIAL} />
+          <group key={a} position={[Math.cos(a) * LOBE_DIST, HEIGHT / 2, -Math.sin(a) * LOBE_DIST]}>
+            <mesh geometry={FACE_GEOMETRY} material={BODY_MATERIAL} />
+            <mesh position={[0, 0.0015, 0]} geometry={GROOVE_GEOMETRY} material={GROOVE_MATERIAL} raycast={() => null} />
           </group>
         ))}
-        {LOBE_ANGLES.map((a) => (
-          <RoundedBox
-            key={`arm-${a}`}
-            args={[LOBE_DIST, HEIGHT * 0.9, 0.5]}
-            radius={0.08}
-            smoothness={3}
-            position={[(Math.cos(a) * LOBE_DIST) / 2, 0, (-Math.sin(a) * LOBE_DIST) / 2]}
-            rotation={[0, a, 0]}
-          >
-            <primitive object={BODY_MATERIAL} attach="material" />
-          </RoundedBox>
-        ))}
-        <mesh position={[0, 0.03, 0]} geometry={CAP_GEOMETRY} material={CAP_MATERIAL} />
+        <mesh position={[0, HEIGHT / 2, 0]} geometry={CAP_GEOMETRY} material={CAP_MATERIAL} />
       </group>
       <mesh position={[0, HEIGHT + 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
-        <circleGeometry args={[LOBE_DIST + 0.55, 64]} />
-        <meshBasicMaterial ref={trail} color="#9fb3c8" transparent opacity={0} depthWrite={false} />
+        <circleGeometry args={[LOBE_DIST + LOBE_RADIUS, 64]} />
+        <meshBasicMaterial ref={trail} color="#2a2a2e" transparent opacity={0} depthWrite={false} />
       </mesh>
     </group>
   )

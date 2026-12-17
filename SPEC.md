@@ -20,7 +20,7 @@ Status: planned. Nothing built yet.
   - Butter slime: opaque, soft and matte.
   - Crunchy slime: half see-through, with a bumpy surface.
   - Pop-it: soft-touch silicone with a faint sheen.
-  - Spinner: anodised metal body, polished chrome weights, ceramic centre cap.
+  - Spinner: one soft, rounded tri-lobe body in near-black soft-touch rubber (matte, with a faint sheen on the rounded edges). Each lobe has a flat disc face inside a thin groove ring, and the centre cap is a raised two-tier rubber button. No chrome, no gloss.
 - **Palette:** muted, with one soft accent per toy, such as sage, clay, oat or dusty blue.
 - **Backdrop:** warm off-white studio, slightly tinted per toy, with a soft contact shadow under the toy.
 - **UI:** as little as possible. Thin icons, small type, good contrast.
