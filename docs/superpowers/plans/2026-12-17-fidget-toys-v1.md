@@ -1748,13 +1748,13 @@ describe('App', () => {
   it('shows the wordmark, sound toggle and dock', () => {
     render(<App />)
     expect(screen.getByText('still')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'sound off' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sound' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Toys' })).toBeInTheDocument()
   })
 
   it('shows slime swatches only on slime', () => {
     render(<App />)
-    expect(screen.getByRole('radiogroup', { name: 'Slime texture' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Slime texture' })).toBeInTheDocument()
   })
 })
 ```
@@ -1885,15 +1885,27 @@ button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; bor
   background: var(--ink);
 }
 
-.swatches { display: flex; gap: 14px; }
+.swatches { display: flex; gap: 2px; }
 
+/* 44px touch target with a 22px colour dot drawn inside. */
 .swatch {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+}
+.swatch::before {
+  content: '';
   width: 22px;
   height: 22px;
   border-radius: 50%;
+  background: var(--swatch);
   box-shadow: inset 0 0 0 1px var(--ink-faint);
 }
-.swatch[aria-checked='true'] { box-shadow: inset 0 0 0 1px var(--ink-faint), 0 0 0 1.5px #fff, 0 0 0 2.5px var(--ink); }
+.swatch[aria-pressed='true']::before { box-shadow: inset 0 0 0 1px var(--ink-faint), 0 0 0 1.5px #fff, 0 0 0 2.5px var(--ink); }
+
+.sound-toggle { min-height: 44px; }
 
 @media (prefers-reduced-motion: reduce) {
   body, .hint { transition: none; }
