@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest'
+import { keyToAction } from './keyboard'
+
+describe('keyToAction', () => {
+  it('1/2/3 pick toys', () => {
+    expect(keyToAction('1', 'spinner')).toEqual({ type: 'select', toy: 'slime' })
+    expect(keyToAction('2', 'slime')).toEqual({ type: 'select', toy: 'popit' })
+    expect(keyToAction('3', 'slime')).toEqual({ type: 'select', toy: 'spinner' })
+  })
+
+  it('arrows cycle and wrap', () => {
+    expect(keyToAction('ArrowRight', 'slime')).toEqual({ type: 'select', toy: 'popit' })
+    expect(keyToAction('ArrowRight', 'spinner')).toEqual({ type: 'select', toy: 'slime' })
+    expect(keyToAction('ArrowLeft', 'slime')).toEqual({ type: 'select', toy: 'spinner' })
+  })
+
+  it('space is the primary action', () => {
+    expect(keyToAction(' ', 'popit')).toEqual({ type: 'primary' })
+  })
+
+  it('ignores other keys', () => {
+    expect(keyToAction('a', 'popit')).toBeNull()
+    expect(keyToAction('4', 'popit')).toBeNull()
+  })
+})
