@@ -2243,7 +2243,7 @@ export function PopIt() {
   const invalidate = useThree((s) => s.invalidate)
   const markHintSeen = useApp((s) => s.markHintSeen)
   const primaryTick = useLive((s) => s.primaryTick)
-  const firstTick = useRef(primaryTick)
+  const lastTick = useRef(primaryTick)
 
   // Soft-touch silicone: mid roughness, a faint fabric-like sheen and a very soft clearcoat.
   const material = useMemo(
@@ -2314,7 +2314,8 @@ export function PopIt() {
   }, [])
 
   useEffect(() => {
-    if (primaryTick === firstTick.current) return
+    if (primaryTick === lastTick.current) return
+    lastTick.current = primaryTick
     doPop(nextUnpopped(gridRef.current))
   }, [primaryTick, doPop])
 
@@ -2611,7 +2612,7 @@ export function Slime() {
   const texture = useApp((s) => s.slimeTexture)
   const markHintSeen = useApp((s) => s.markHintSeen)
   const primaryTick = useLive((s) => s.primaryTick)
-  const firstTick = useRef(primaryTick)
+  const lastTick = useRef(primaryTick)
   const reduced = useReducedMotion()
   const invalidate = useThree((s) => s.invalidate)
   const mesh = useRef<THREE.Mesh>(null)
@@ -2699,7 +2700,8 @@ export function Slime() {
   }
 
   useEffect(() => {
-    if (primaryTick === firstTick.current) return
+    if (primaryTick === lastTick.current) return
+    lastTick.current = primaryTick
     uniforms.uPress.value.set(0, RADIUS, 0)
     depth.current.velocity += POKE_KICK
     play('poke')
