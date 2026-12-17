@@ -71,7 +71,7 @@ Each texture changes how the slime deforms, how fast it settles back, and its so
 - Sound is a core feature, not polish.
 - Muted by default, with one clear "sound on" control.
 - Toy sounds only. No music in v1.
-- CC0 (Freesound) or licensed samples for v1. Each play varies pitch and volume slightly so nothing sounds repetitive.
+- Synthesised in code (`scripts/make-sounds.py`), so there are no third-party samples. Each play varies pitch and volume slightly so nothing sounds repetitive.
 - Haptics: none in v1. iOS Safari doesn't support web vibration.
 
 ## First use

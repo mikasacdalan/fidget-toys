@@ -17,7 +17,7 @@ function get(name: SoundName): Howl {
   if (!h) {
     states.set(name, 'loading')
     h = new Howl({
-      src: [`${import.meta.env.BASE_URL}sounds/${name}.mp3`],
+      src: [`${import.meta.env.BASE_URL}sounds/${name}.wav`],
       preload: true,
       loop: name === 'spin-loop',
       onload: () => states.set(name, 'loaded'),
