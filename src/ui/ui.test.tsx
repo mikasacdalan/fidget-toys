@@ -5,7 +5,6 @@ import { useLive } from '../state/live'
 import { Dock } from './Dock'
 import { Hint } from './Hint'
 import { ResetButton } from './ResetButton'
-import { Rpm } from './Rpm'
 import { SoundToggle } from './SoundToggle'
 import { SurfaceToggle } from './SurfaceToggle'
 import { TextureSwatches } from './TextureSwatches'
@@ -13,7 +12,7 @@ import { TextureSwatches } from './TextureSwatches'
 beforeEach(() => {
   localStorage.clear()
   useApp.setState(useApp.getInitialState())
-  useLive.setState({ rpm: 0, primaryTick: 0, resetTick: 0, poppedCount: 0, popitFlipping: false })
+  useLive.setState({ primaryTick: 0, resetTick: 0, poppedCount: 0, popitFlipping: false })
 })
 
 describe('Dock', () => {
@@ -88,15 +87,6 @@ describe('TextureSwatches', () => {
     expect(group.getByRole('button', { name: 'Glossy' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(group.getByRole('button', { name: 'Butter' }))
     expect(useApp.getState().slimeTexture).toBe('butter')
-  })
-})
-
-describe('Rpm', () => {
-  it('shows the live rpm', () => {
-    render(<Rpm />)
-    expect(screen.getByText('0 rpm')).toBeInTheDocument()
-    act(() => useLive.getState().setRpm(312))
-    expect(screen.getByText('312 rpm')).toBeInTheDocument()
   })
 })
 

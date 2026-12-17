@@ -70,7 +70,6 @@ Each texture changes how deep and how fast a finger sinks, how the folds spread,
 - Flick to spin. It keeps its momentum and slows down naturally over 30 to 60 seconds.
 - Tap to stop it. Flick again to add speed.
 - Optional subtle motion-blur trail.
-- A small RPM readout in thin type.
 
 ## Sound
 

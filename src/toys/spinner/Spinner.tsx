@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { angleDelta, clampOmega, flickOmega, omegaToRpm, stepSpin, type AngleSample } from '../../lib/spinnerPhysics'
+import { angleDelta, clampOmega, flickOmega, stepSpin, type AngleSample } from '../../lib/spinnerPhysics'
 import { capturePointer, releasePointer } from '../../lib/pointer'
 import { updateSpinLoop, stopSpinLoop } from '../../audio/sounds'
 import { useApp } from '../../state/store'
@@ -55,24 +55,14 @@ export function Spinner() {
   const omega = useRef(0)
   const dragging = useRef(false)
   const samples = useRef<AngleSample[]>([])
-  const lastRpm = useRef(-1)
   const hit = useMemo(() => new THREE.Vector3(), [])
   const invalidate = useThree((s) => s.invalidate)
-  const setRpm = useLive((s) => s.setRpm)
   const primaryTick = useLive((s) => s.primaryTick)
   const markHintSeen = useApp((s) => s.markHintSeen)
   const lastTick = useRef(primaryTick)
 
   const angleAt = (e: ThreeEvent<PointerEvent>) =>
     e.ray.intersectPlane(TOP_PLANE, hit) ? Math.atan2(-hit.z, hit.x) : null
-
-  const publishRpm = (o: number) => {
-    const rpm = omegaToRpm(o)
-    if (rpm !== lastRpm.current) {
-      lastRpm.current = rpm
-      setRpm(rpm)
-    }
-  }
 
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
@@ -84,7 +74,6 @@ export function Spinner() {
     samples.current = [{ t: now(), angle: a }]
     markHintSeen('spinner')
     updateSpinLoop(0)
-    publishRpm(0)
     invalidate()
   }
 
@@ -125,13 +114,7 @@ export function Spinner() {
     invalidate()
   }, [primaryTick, invalidate, markHintSeen])
 
-  useEffect(
-    () => () => {
-      stopSpinLoop()
-      setRpm(0)
-    },
-    [setRpm],
-  )
+  useEffect(() => () => stopSpinLoop(), [])
 
   useFrame((state, dt) => {
     if (!group.current || dragging.current) return
@@ -143,7 +126,6 @@ export function Spinner() {
     omega.current = stepSpin(omega.current, t)
     group.current.rotation.y += omega.current * t
     if (trail.current) trail.current.opacity = Math.min(Math.abs(omega.current) / 40, 1) * 0.08
-    publishRpm(omega.current)
     updateSpinLoop(omega.current)
     state.invalidate()
   })

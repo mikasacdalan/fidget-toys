@@ -28,10 +28,6 @@ export function clampOmega(omega: number): number {
   return Math.max(-SPIN.maxOmega, Math.min(SPIN.maxOmega, omega))
 }
 
-export function omegaToRpm(omega: number): number {
-  return Math.round((Math.abs(omega) * 60) / TAU)
-}
-
 /** Smallest signed difference to - from, in (−π, π]. */
 export function angleDelta(from: number, to: number): number {
   let d = (to - from) % TAU // in (−TAU, TAU)

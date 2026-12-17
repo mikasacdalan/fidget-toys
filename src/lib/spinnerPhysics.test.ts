@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { angleDelta, clampOmega, flickOmega, omegaToRpm, SPIN, stepSpin } from './spinnerPhysics'
+import { angleDelta, clampOmega, flickOmega, SPIN, stepSpin } from './spinnerPhysics'
 
 function stopTime(omega: number) {
   let t = 0
@@ -54,11 +54,6 @@ describe('stepSpin', () => {
 })
 
 describe('helpers', () => {
-  it('converts rad/s to whole rpm', () => {
-    expect(omegaToRpm(2 * Math.PI)).toBe(60)
-    expect(omegaToRpm(-2 * Math.PI)).toBe(60)
-  })
-
   it('clamps omega', () => {
     expect(clampOmega(500)).toBe(SPIN.maxOmega)
     expect(clampOmega(-500)).toBe(-SPIN.maxOmega)

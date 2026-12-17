@@ -9,7 +9,6 @@ import { useKeyboard } from './hooks/useKeyboard'
 import { Dock } from './ui/Dock'
 import { Hint } from './ui/Hint'
 import { ResetButton } from './ui/ResetButton'
-import { Rpm } from './ui/Rpm'
 import { SoundToggle } from './ui/SoundToggle'
 import { SurfaceToggle } from './ui/SurfaceToggle'
 import { TextureSwatches } from './ui/TextureSwatches'
@@ -45,7 +44,6 @@ export function App() {
         </div>
       </header>
       <Hint />
-      {toy === 'spinner' && <Rpm />}
       <footer className="bottom">
         {toy === 'slime' && <TextureSwatches />}
         {toy === 'popit' && <ResetButton />}
