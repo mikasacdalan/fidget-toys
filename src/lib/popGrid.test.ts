@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allPopped, bubblePosition, createGrid, flip, nextUnpopped, pop } from './popGrid'
+import { allPopped, bubbleAt, bubblePosition, bubblesAlong, createGrid, flip, nextUnpopped, pop } from './popGrid'
 
 describe('popGrid', () => {
   it('starts with nothing popped on side 0', () => {
@@ -55,5 +55,28 @@ describe('popGrid', () => {
     const [x, z] = bubblePosition(g, 24, 0.6)
     expect(x).toBeCloseTo(1.2)
     expect(z).toBeCloseTo(1.2)
+  })
+})
+
+describe('drag hit-testing', () => {
+  const g = createGrid(5, 5)
+  it('finds a bubble at its centre', () => {
+    const [x, z] = bubblePosition(g, 7, 0.6)
+    expect(bubbleAt(g, x, z, 0.6, 0.26)).toBe(7)
+  })
+  it('returns -1 halfway between two centres', () => {
+    const [x, z] = bubblePosition(g, 7, 0.6)
+    expect(bubbleAt(g, x + 0.3, z, 0.6, 0.26)).toBe(-1)
+  })
+  it('lists every bubble along a straight segment', () => {
+    expect(bubblesAlong(g, -1.5, 1.2, 1.5, 1.2, 0.6, 0.26)).toEqual([20, 21, 22, 23, 24])
+  })
+  it('handles a zero-length segment', () => {
+    const [x, z] = bubblePosition(g, 12, 0.6)
+    expect(bubblesAlong(g, x, z, x, z, 0.6, 0.26)).toEqual([12])
+  })
+  it('returns [] for non-finite input', () => {
+    expect(bubblesAlong(g, NaN, 0, 1, 0, 0.6, 0.26)).toEqual([])
+    expect(bubblesAlong(g, 0, 0, Infinity, 0, 0.6, 0.26)).toEqual([])
   })
 })

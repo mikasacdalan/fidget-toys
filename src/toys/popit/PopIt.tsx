@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
-import { allPopped, bubblePosition, createGrid, flip, nextUnpopped, pop, type PopGrid } from '../../lib/popGrid'
+import { allPopped, bubblePosition, bubblesAlong, createGrid, flip, nextUnpopped, pop, type PopGrid } from '../../lib/popGrid'
 import { isSettled, stepSpring, type Spring } from '../../lib/spring'
 import { play, playAny } from '../../audio/sounds'
 import { useApp } from '../../state/store'
@@ -17,6 +17,7 @@ const THICK = 0.2
 const DOME_UP = 0.7
 const DOME_FLAT = 0.12
 const FLIP_DELAY_MS = 350
+const HIT_RADIUS = 0.26
 const COLOR = '#a9bfa8'
 
 const DOME = new THREE.SphereGeometry(0.24, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2)
@@ -26,11 +27,10 @@ type BubbleProps = {
   z: number
   popped: boolean
   material: THREE.Material
-  onDown: () => void
-  onEnter: () => void
+  onDown: (e: ThreeEvent<PointerEvent>) => void
 }
 
-function Bubble({ x, z, popped, material, onDown, onEnter }: BubbleProps) {
+function Bubble({ x, z, popped, material, onDown }: BubbleProps) {
   const top = useRef<THREE.Mesh>(null)
   const bottom = useRef<THREE.Mesh>(null)
   const spring = useRef<Spring>({ value: popped ? 1 : 0, velocity: 0 })
@@ -52,12 +52,12 @@ function Bubble({ x, z, popped, material, onDown, onEnter }: BubbleProps) {
 
   const down = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
-    onDown()
+    onDown(e)
   }
 
   return (
     <group position={[x, 0, z]}>
-      <mesh ref={top} geometry={DOME} material={material} position={[0, THICK, 0]} onPointerDown={down} onPointerEnter={onEnter} />
+      <mesh ref={top} geometry={DOME} material={material} position={[0, THICK, 0]} onPointerDown={down} />
       <mesh ref={bottom} geometry={DOME} material={material} rotation={[Math.PI, 0, 0]} />
     </group>
   )
@@ -68,6 +68,11 @@ export function PopIt() {
   const gridRef = useRef(grid)
   gridRef.current = grid
   const pointerDown = useRef(false)
+  const content = useRef<THREE.Group>(null)
+  const lastPoint = useRef<[number, number] | null>(null)
+  const plane = useMemo(() => new THREE.Plane(), [])
+  const tmpA = useMemo(() => new THREE.Vector3(), [])
+  const tmpB = useMemo(() => new THREE.Vector3(), [])
   const flipping = useRef(false)
   const flipSpring = useRef<Spring>({ value: 0, velocity: 0 })
   const flipTarget = useRef(0)
@@ -138,6 +143,7 @@ export function PopIt() {
   useEffect(() => {
     const up = () => {
       pointerDown.current = false
+      lastPoint.current = null
     }
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
@@ -164,11 +170,36 @@ export function PopIt() {
     else state.invalidate()
   })
 
+  const recordPoint = (e: ThreeEvent<PointerEvent>) => {
+    if (!content.current) return
+    const p = content.current.worldToLocal(tmpA.copy(e.point))
+    lastPoint.current = [p.x, p.z]
+  }
+
+  const onMove = (e: ThreeEvent<PointerEvent>) => {
+    const c = content.current
+    const last = lastPoint.current
+    if (!c || !last || !pointerDown.current || flipping.current) return
+    c.getWorldPosition(tmpA)
+    plane.setFromNormalAndCoplanarPoint(tmpB.set(0, 1, 0), tmpA.setY(tmpA.y + THICK))
+    if (!e.ray.intersectPlane(plane, tmpA)) return
+    const p = c.worldToLocal(tmpA)
+    for (const i of bubblesAlong(gridRef.current, last[0], last[1], p.x, p.z, SPACING, HIT_RADIUS)) doPop(i)
+    lastPoint.current = [p.x, p.z]
+  }
+
   return (
-    <group ref={lift} onPointerDown={() => (pointerDown.current = true)}>
+    <group
+      ref={lift}
+      onPointerDown={(e) => {
+        pointerDown.current = true
+        recordPoint(e)
+      }}
+      onPointerMove={onMove}
+    >
       <group position={[0, THICK / 2, 0]}>
         <group ref={spin}>
-          <group position={[0, -THICK / 2, 0]}>
+          <group ref={content} position={[0, -THICK / 2, 0]}>
             <RoundedBox args={[SIZE, THICK, SIZE]} radius={0.08} smoothness={4} position={[0, THICK / 2, 0]} material={material} />
             {grid.popped.map((popped, i) => {
               const [x, z] = bubblePosition(grid, i, SPACING)
@@ -179,12 +210,10 @@ export function PopIt() {
                   z={z}
                   popped={popped}
                   material={material}
-                  onDown={() => {
+                  onDown={(e) => {
                     pointerDown.current = true
+                    recordPoint(e)
                     doPop(i)
-                  }}
-                  onEnter={() => {
-                    if (pointerDown.current) doPop(i)
                   }}
                 />
               )
