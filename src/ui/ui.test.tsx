@@ -52,19 +52,19 @@ describe('SoundToggle', () => {
 })
 
 describe('SurfaceToggle', () => {
-  it('starts on table, switches to fur and back, and blurs after a pointer click', () => {
+  it('starts on fur, switches to table and back, and blurs after a pointer click', () => {
     render(<SurfaceToggle />)
     const group = within(screen.getByRole('group', { name: 'Surface' }))
-    expect(group.getByRole('button', { name: 'table' })).toHaveAttribute('aria-pressed', 'true')
-    expect(group.getByRole('button', { name: 'fur' })).toHaveAttribute('aria-pressed', 'false')
-    const fur = group.getByRole('button', { name: 'fur' })
-    fur.focus()
-    fireEvent.click(fur, { detail: 1 })
-    expect(useApp.getState().surface).toBe('fur')
-    expect(fur).toHaveAttribute('aria-pressed', 'true')
-    expect(fur).not.toBe(document.activeElement)
-    fireEvent.click(group.getByRole('button', { name: 'table' }))
+    expect(group.getByRole('button', { name: 'fur' })).toHaveAttribute('aria-pressed', 'true')
+    expect(group.getByRole('button', { name: 'table' })).toHaveAttribute('aria-pressed', 'false')
+    const table = group.getByRole('button', { name: 'table' })
+    table.focus()
+    fireEvent.click(table, { detail: 1 })
     expect(useApp.getState().surface).toBe('table')
+    expect(table).toHaveAttribute('aria-pressed', 'true')
+    expect(table).not.toBe(document.activeElement)
+    fireEvent.click(group.getByRole('button', { name: 'fur' }))
+    expect(useApp.getState().surface).toBe('fur')
   })
 })
 

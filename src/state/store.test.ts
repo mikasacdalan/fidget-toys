@@ -11,9 +11,9 @@ describe('app store', () => {
     useApp.setState(useApp.getInitialState())
   })
 
-  it('starts on slime, sound off, glossy, table, no hints seen', () => {
+  it('starts on slime, sound off, glossy, fur, no hints seen', () => {
     const s = useApp.getState()
-    expect(s.surface).toBe('table')
+    expect(s.surface).toBe('fur')
     expect(s.toy).toBe('slime')
     expect(s.soundOn).toBe(false)
     expect(s.slimeTexture).toBe('glossy')
@@ -28,9 +28,9 @@ describe('app store', () => {
   })
 
   it('persists the surface', () => {
-    useApp.getState().setSurface('fur')
-    expect(useApp.getState().surface).toBe('fur')
-    expect(saved().surface).toBe('fur')
+    useApp.getState().setSurface('table')
+    expect(useApp.getState().surface).toBe('table')
+    expect(saved().surface).toBe('table')
   })
 
   it('marks a hint seen once and keeps it', () => {
@@ -58,10 +58,10 @@ describe('app store', () => {
             toy: 'spinner',
             soundOn: true,
             slimeTexture: 'butter',
-            surface: 'fur',
+            surface: 'table',
             hintsSeen: { slime: false, popit: true, spinner: false },
           },
-          version: 1,
+          version: 2,
         }),
       )
       await useApp.persist.rehydrate()
@@ -69,7 +69,7 @@ describe('app store', () => {
       expect(s.toy).toBe('spinner')
       expect(s.soundOn).toBe(true)
       expect(s.slimeTexture).toBe('butter')
-      expect(s.surface).toBe('fur')
+      expect(s.surface).toBe('table')
       expect(s.hintsSeen.popit).toBe(true)
     })
 
@@ -78,7 +78,7 @@ describe('app store', () => {
         STORAGE_KEY,
         JSON.stringify({
           state: { toy: 'yo-yo', slimeTexture: 'glitter', soundOn: 'yes', surface: 'carpet', hintsSeen: { popit: true } },
-          version: 1,
+          version: 2,
         }),
       )
       await useApp.persist.rehydrate()
@@ -86,8 +86,43 @@ describe('app store', () => {
       expect(s.toy).toBe('slime')
       expect(s.slimeTexture).toBe('glossy')
       expect(s.soundOn).toBe(false)
-      expect(s.surface).toBe('table')
+      expect(s.surface).toBe('fur')
       expect(s.hintsSeen).toEqual({ slime: false, popit: true, spinner: false })
+    })
+
+    it('moves visitors saved before fur was the default onto fur once, keeping the rest', async () => {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          state: { toy: 'popit', soundOn: true, slimeTexture: 'crunchy', surface: 'table', hintsSeen: { slime: true } },
+          version: 1,
+        }),
+      )
+      await useApp.persist.rehydrate()
+      const s = useApp.getState()
+      expect(s.surface).toBe('fur')
+      expect(s.toy).toBe('popit')
+      expect(s.soundOn).toBe(true)
+      expect(s.slimeTexture).toBe('crunchy')
+      expect(s.hintsSeen.slime).toBe(true)
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}').version).toBe(2)
+
+      // Choosing the table afterwards sticks across visits.
+      useApp.getState().setSurface('table')
+      const stored = localStorage.getItem(STORAGE_KEY) ?? ''
+      useApp.setState(useApp.getInitialState())
+      localStorage.setItem(STORAGE_KEY, stored)
+      await useApp.persist.rehydrate()
+      expect(useApp.getState().surface).toBe('table')
+    })
+
+    it('still validates migrated state', async () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: { toy: 'yo-yo', soundOn: 'yes' }, version: 1 }))
+      await useApp.persist.rehydrate()
+      const s = useApp.getState()
+      expect(s.surface).toBe('fur')
+      expect(s.toy).toBe('slime')
+      expect(s.soundOn).toBe(false)
     })
   })
 })

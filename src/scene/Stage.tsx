@@ -4,11 +4,11 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei'
 import { cameraDistance } from '../lib/camera'
 import { pickDpr } from '../lib/quality'
-import { createFrameStats, recordFrame, takePacedTick } from '../lib/frameWatch'
-import { TOY_META, type Toy } from '../lib/toys'
+import { createFrameStats, recordFrame } from '../lib/frameWatch'
+import type { Toy } from '../lib/toys'
 import { useLive } from '../state/live'
 import type { Surface } from '../state/store'
-import { WindowLight } from './WindowLight'
+import { Backdrop } from './Backdrop'
 
 const FOV = 35
 const ELEVATION = THREE.MathUtils.degToRad(50)
@@ -30,13 +30,12 @@ function CameraRig() {
   return null
 }
 
-/** Demand-safe quality watch: idle gaps reset the window, and the window light's paced background
-    ticks (and the frame after each) are not sampled, so a calm idle scene never reads as a slow GPU. */
+/** Demand-safe quality watch: idle gaps reset the window instead of counting as slow frames. */
 function QualityWatch({ onDecline }: { onDecline: () => void }) {
   const stats = useRef(createFrameStats())
   const fired = useRef(false)
   useFrame((_, delta) => {
-    stats.current = recordFrame(stats.current, delta, takePacedTick())
+    stats.current = recordFrame(stats.current, delta)
     if (stats.current.declined && !fired.current) {
       fired.current = true
       onDecline()
@@ -53,7 +52,7 @@ export function Stage({ toy, surface, children }: { toy: Toy; surface: Surface; 
     pickDpr({ devicePixelRatio: window.devicePixelRatio, hardwareConcurrency: navigator.hardwareConcurrency }),
   )
   const setLowQuality = useLive((s) => s.setLowQuality)
-  const onFur = useLive((s) => !s.lowQuality) && surface === 'fur'
+  const onFur = surface === 'fur'
   return (
     <Canvas
       className="stage"
@@ -63,8 +62,6 @@ export function Stage({ toy, surface, children }: { toy: Toy; surface: Surface; 
       gl={{ antialias: true }}
       shadows={{ enabled: true, type: THREE.PCFShadowMap }}
     >
-      {/* A real scene background, not a transparent canvas: see-through materials sample it. */}
-      <color attach="background" args={[TOY_META[toy].tint]} />
       <QualityWatch
         onDecline={() => {
           setDpr([1, 1])
@@ -72,13 +69,13 @@ export function Stage({ toy, surface, children }: { toy: Toy; surface: Surface; 
         }}
       />
       <CameraRig />
-      <ambientLight intensity={0.2} />
-      {/* Warm window light with drifting leaf dapple, and the table or rug it falls on. */}
-      <WindowLight toy={toy} surface={surface} />
+      {/* The rug or table, baked once into the scene background (see-through materials sample it). */}
+      <Backdrop toy={toy} surface={surface} />
+      <ambientLight intensity={0.3} />
       {/* Key light. Only meshes that opt in cast or receive its shadow; a wide filter radius keeps the edges soft. */}
       <directionalLight
         position={[-1.5, 7, -2]}
-        intensity={0.6}
+        intensity={1.5}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-radius={8}
@@ -101,7 +98,7 @@ export function Stage({ toy, surface, children }: { toy: Toy; surface: Surface; 
         <Lightformer form="ring" intensity={0.6} position={[0, 6, -4]} scale={3} />
       </Environment>
       {children}
-      <ContactShadows position={[0, onFur ? FUR_CONTACT_Y : 0, 0]} opacity={onFur ? 0.22 : 0.28} blur={3.2} scale={10} far={2.5} resolution={512} frames={Infinity} />
+      <ContactShadows position={[0, onFur ? FUR_CONTACT_Y : 0, 0]} opacity={onFur ? 0.34 : 0.28} blur={3.2} scale={10} far={2.5} resolution={512} frames={Infinity} />
     </Canvas>
   )
 }

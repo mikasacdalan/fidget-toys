@@ -32,7 +32,7 @@ export const useApp = create<AppState>()(
       toy: 'slime',
       soundOn: false,
       slimeTexture: 'glossy',
-      surface: 'table',
+      surface: 'fur',
       hintsSeen: { slime: false, popit: false, spinner: false },
       setToy: (toy) => set({ toy }),
       toggleSound: () => set((s) => ({ soundOn: !s.soundOn })),
@@ -43,7 +43,13 @@ export const useApp = create<AppState>()(
     }),
     {
       name: STORAGE_KEY,
-      version: 1,
+      // v2: fur became the default surface. Everyone saved under v1 (where table was the default)
+      // lands on fur once; after that their own choice is kept. merge still validates the result.
+      version: 2,
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as Record<string, unknown>
+        return version < 2 ? { ...p, surface: 'fur' } : p
+      },
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Record<keyof AppState, unknown>>
         const savedHints = (p.hintsSeen ?? {}) as Record<string, unknown>

@@ -1,19 +1,13 @@
 import * as THREE from 'three'
 
 /*
-  The two things the toys can sit on. Both are unlit shaders that do their own simple lighting
-  from the window light: they sample the same cookie through the spot light's own matrix (kept
-  current by three every render), so the dapple on the floor and on the toys always agrees.
+  What the toys sit on: a faux-sheepskin rug or a plain table. Neither moves and the camera is
+  fixed, so each is drawn once into a texture (see Backdrop.tsx) rather than every frame. That is
+  why these shaders can afford to be heavy: they run once per bake, not once per frame.
+  Both output linear colour; the sRGB render target encodes it.
 */
 
-const COMMON = /* glsl */ `
-uniform sampler2D uCookie;
-uniform vec3 uLightPos;
-uniform float uSpotCos;
-uniform float uPenumbraCos;
-varying vec4 vLightCoord;
-varying vec3 vWorld;
-
+const NOISE = /* glsl */ `
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -24,279 +18,277 @@ vec2 hash22(vec2 p) {
   p3 += dot(p3, p3.yzx + 33.33);
   return fract((p3.xx + p3.yz) * p3.zy);
 }
-float vnoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + 1.0), u.x), u.y);
-}
-/** Value noise with quintic easing: smooth enough to take a slope from without grid seams. */
+/** Value noise with quintic easing, 0..1. */
 float snoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
   vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + 1.0), u.x), u.y);
 }
-/** Soft rounded lumps, two rotated octaves so no grid shows. */
-float lumps(vec2 p) {
-  vec2 a = mat2(0.8, -0.6, 0.6, 0.8) * p * 2.1 + 1.7;
-  vec2 b = mat2(0.6, 0.8, -0.8, 0.6) * p * 4.7 + 9.0;
-  return 0.65 * snoise(a) + 0.35 * snoise(b);
-}
-/** Sun through the window, 0 (leaf shade) to 1 (full sun). crisp > 0 firms up the leaf edges. */
-float cookieAt(float crisp) {
-  vec3 c = vLightCoord.xyz / vLightCoord.w;
-  float inside = step(0.0, c.x) * step(c.x, 1.0) * step(0.0, c.y) * step(c.y, 1.0);
-  float s = texture2D(uCookie, c.xy).r;
-  s = mix(s, smoothstep(0.1, 0.9, s), crisp);
-  return mix(1.0, s, inside);
-}
-/** The spot light's cone, as three shades the toys, so the dapple ends where theirs does. */
-float spotAt() {
-  vec3 toFrag = normalize(vWorld - uLightPos);
-  vec3 axis = normalize(-uLightPos);
-  return smoothstep(uSpotCos, uPenumbraCos, dot(toFrag, axis));
-}
 `
 
-const TABLE_VERT = /* glsl */ `
-uniform mat4 uLightMatrix;
-varying vec4 vLightCoord;
+const FLOOR_VERT = /* glsl */ `
 varying vec3 vWorld;
 void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
-  vLightCoord = uLightMatrix * world;
   gl_Position = projectionMatrix * viewMatrix * world;
 }
 `
 
 /*
-  Matte white plaster: soft fbm grain, fine sand and tiny pits as a height field whose slope tilts
-  the normal, so the low window sun rakes across it. Detail fades out where a pixel covers more
-  than the grain (no shimmer) and toward the back, where the table recedes into an out-of-focus
-  warm-grey wall with no horizon line.
+  The table: matte, light warm white with a whisper of fine grain. Light pools softly round the
+  toy and falls off toward the edges and the back, so it reads as a surface under a soft lamp
+  rather than an empty backdrop.
 */
 const TABLE_FRAG = /* glsl */ `
-${COMMON}
+${NOISE}
 uniform vec3 uBase;
-uniform vec3 uWall;
-uniform float uStrength;
-
-float pits(vec2 p) {
-  vec2 q = p * 26.0;
-  vec2 cell = floor(q);
-  float has = step(0.8, hash12(cell + 7.0));
-  float d = length(fract(q) - (0.25 + 0.5 * hash22(cell)));
-  float r = 0.05 + 0.08 * hash12(cell + 3.0);
-  return has * (1.0 - smoothstep(r * 0.5, r, d));
-}
-float heightAt(vec2 p) {
-  return 1.2 * vnoise(p * 3.5) + 0.5 * vnoise(p * 13.0) + 0.3 * vnoise(p * 41.0) + 0.2 * vnoise(p * 110.0) - 0.7 * pits(p);
-}
-
+varying vec3 vWorld;
 void main() {
   vec2 p = vWorld.xz;
   float px = length(fwidth(p));
-  float wall = smoothstep(-2.6, -8.0, vWorld.z);
-  float detail = (1.0 - smoothstep(0.004, 0.02, px)) * (1.0 - wall);
-
-  const float e = 0.0025;
-  float hx = heightAt(p + vec2(e, 0.0)) - heightAt(p - vec2(e, 0.0));
-  float hz = heightAt(p + vec2(0.0, e)) - heightAt(p - vec2(0.0, e));
-  vec3 n = normalize(vec3(-hx, 2.0 * e / 0.0035, -hz) * vec3(detail, 1.0, detail));
-  vec3 L = normalize(uLightPos - vWorld);
-  float rel = max(dot(n, L), 0.0) / max(L.y, 0.2);
-
-  float spot = spotAt();
-  float sun = cookieAt(1.0) * spot;
-  float shadeD = (1.0 - cookieAt(1.0)) * spot * uStrength;
-
-  vec3 col = uBase * (1.0 + (vnoise(p * 3.0) - 0.5) * 0.03 * detail);
-  col *= 1.0 - 0.06 * pits(p) * detail;
-  // Grain shows a little in shade, and properly where the sun rakes it.
-  col *= mix(1.0, rel, 0.3 + 0.6 * sun);
-  col *= 1.0 - shadeD;
-  col += vec3(0.02, 0.01, -0.006) * sun;
-  col = mix(col, uWall, wall);
+  float fine = 1.0 - smoothstep(0.004, 0.02, px);
+  float grain = (snoise(p * 2.2) - 0.5) * 0.025 + (snoise(p * 9.0) - 0.5) * 0.012 + (hash12(floor(p * 260.0)) - 0.5) * 0.02 * fine;
+  // A soft pool of light a little behind the toy, falling off toward the edges and the far side.
+  float pool = exp(-dot(p - vec2(-0.3, -0.6), p - vec2(-0.3, -0.6)) / 14.0);
+  float back = smoothstep(-1.5, -7.0, p.y);
+  vec3 col = uBase * (0.86 + 0.16 * pool) * (1.0 - 0.1 * back) * (1.0 + grain);
   gl_FragColor = vec4(col, 1.0);
-  #include <colorspace_fragment>
 }
 `
 
 const FUR_VERT = /* glsl */ `
-uniform mat4 uLightMatrix;
 uniform float uCount;
 uniform float uLen;
-varying vec4 vLightCoord;
 varying vec3 vWorld;
 varying float vH;
 void main() {
-  // Instances go top shell first, so lower shells under a strand fail the depth test early.
-  float h = uCount > 1.0 ? max(1.0 - float(gl_InstanceID) / (uCount - 1.0), 0.0) : 0.0;
+  // Shells are drawn root first: from above, that is back to front, so they blend without sorting.
+  float h = uCount > 1.0 ? float(gl_InstanceID) / (uCount - 1.0) : 0.0;
   vH = h;
   vec4 world = modelMatrix * vec4(position, 1.0);
   world.y += h * uLen;
   vWorld = world.xyz;
-  vLightCoord = uLightMatrix * world;
   gl_Position = projectionMatrix * viewMatrix * world;
 }
 `
 
 /*
-  Faux fur by shell texturing: each shell is the rug at a height h (0 root, 1 tip). A fibre exists
-  at a shell if its own length reaches that high, and thins toward its tip. Fibres lean along a
-  slowly swirling comb direction, more toward the tips (gravity), and clump into soft mats. Under
-  and around the toy the pile is pressed short and pushed outward, with a soft occlusion ring.
-  Each shell is alpha tested (no blending, no sorting); the many thin layers keep the tips soft.
+  Long shaggy faux sheepskin by shell texturing. Each shell is the rug at a height h (0 root, 1 the
+  longest tips). Fibres clump into locks: each lock grows from a root on a jittered grid (two grids,
+  for density), lies over along the rug's flow (big, gentle swirls) with a little wave, and tapers
+  to a wispy point. Roots are dark (self shadow), tips light, with a soft cool sheen along the locks.
+  Under the toy the pile is pressed flat and combed outward, with a ruff round it.
+  Shells blend with soft coverage, root first, so the edges stay soft without MSAA.
 */
 const FUR_FRAG = /* glsl */ `
-${COMMON}
+${NOISE}
 uniform vec3 uBase;
-uniform vec3 uWall;
-uniform float uStrength;
+uniform vec3 uSheen;
+uniform vec3 uLightDir;
 uniform float uFoot;
 uniform float uLen;
-uniform float uDensity;
-uniform float uTime;
-uniform float uSway;
+uniform float uLean;
+uniform float uLockR;
+uniform float uCells;
+varying vec3 vWorld;
 varying float vH;
 
-/** One lock of fibres per cell: round at the root, thinning to a point at its own length. */
-float lock(vec2 q, float h, float len) {
-  vec2 cell = floor(q);
-  float l = len * mix(0.55, 1.0, hash12(cell));
-  if (h > l) return 0.0;
-  float d = length(fract(q) - (0.25 + 0.5 * hash22(cell)));
-  float rad = 0.6 * pow(1.0 - h / l, 0.5) + 0.04;
-  return 1.0 - smoothstep(rad - 0.25, rad, d);
+/** The rug's nap: one slow flow with big swirls; near the toy, combed outward from it. */
+vec2 flowAt(vec2 p, float r) {
+  float a = 0.75 + 2.3 * (snoise(p * 0.24 + 3.1) - 0.5) + 1.1 * (snoise(p * 0.62 + 11.0) - 0.5);
+  vec2 d = vec2(cos(a), sin(a));
+  vec2 out_ = r > 1e-3 ? p / r : d;
+  float comb = 1.0 - smoothstep(uFoot - 0.1, uFoot + 0.9, r);
+  return normalize(mix(d, out_, 0.75 * comb) + 1e-4);
 }
+
+/** Lock length (share of the longest): pressed flat under the toy, a little ruff just outside it. */
+float lengthAt(float r) {
+  float press = smoothstep(uFoot - 0.1, uFoot + 0.4, r);
+  float rr = (r - uFoot - 0.25) / 0.25;
+  return mix(0.14, 1.0, press) * (1.0 + 0.06 * exp(-rr * rr));
+}
+
+/** How far along its flow a lock has leaned at a share t of its length: rises, then lies over. */
+float bend(float t) { return pow(t, 1.5); }
 
 void main() {
   vec2 p = vWorld.xz;
-  // The root shell is exactly 0 (interpolation can drift a hair below it).
   float h = vH < 0.001 ? 0.0 : vH;
   float r = length(p);
-  float wall = smoothstep(-2.8, -8.5, vWorld.z);
+  float px = length(fwidth(p));
+  vec2 flow = flowAt(p, r);
+  vec2 side = vec2(-flow.y, flow.x);
+  float lenMul = lengthAt(r);
 
-  // Soft lumps of pile: the fluffy, slightly matted look at this distance comes mostly from these.
-  float lump = lumps(p);
-  // Pressed short under the toy, with a little ruff where the pile meets it.
-  float press = smoothstep(uFoot - 0.3, uFoot + 0.5, r);
-  float rr = (r - uFoot - 0.35) / 0.28;
-  float ruff = exp(-rr * rr);
-  float lenMul = mix(0.12, 1.0, press) * (0.6 + 0.6 * lump + 0.15 * ruff);
+  // Find the lock covering this point at this height: look back along the flow to where locks
+  // this tall grow from, then check the nearby roots on each grid.
+  float cov = 0.0;
+  float bestT = 0.0;
+  float bestRnd = 0.5;
+  vec2 bestDir = flow;
+  // Where locks are smaller than a pixel (far away), they settle to their average look below.
+  float far = smoothstep(0.012, 0.04, px);
+  float aa = max(px * 0.75, 0.01);
+  float strandAA = smoothstep(0.004, 0.012, px);
+  if (h > 0.0 && far < 0.999) {
+    for (int layer = 0; layer < 2; layer++) {
+      float fl = float(layer);
+      mat2 rot = layer == 0 ? mat2(1.0) : mat2(0.8, -0.6, 0.6, 0.8);
+      float cells = uCells * (layer == 0 ? 1.0 : 1.31);
+      vec2 off = vec2(17.3, 5.1) * fl;
+      vec2 back = p - flow * uLean * lenMul * bend(min(h / max(lenMul, 1e-3), 1.0));
+      vec2 g = rot * back * cells + off;
+      vec2 gi = floor(g);
+      for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+          vec2 cell = gi + vec2(float(i), float(j));
+          float rnd = hash12(cell + 31.7 * fl);
+          // Lock length: varied, shorter where the pile is pressed.
+          float l = lenMul * mix(0.62, 1.0, rnd);
+          if (h > l) continue;
+          float t = h / l;
+          vec2 root = transpose(rot) * ((cell + 0.15 + 0.7 * hash22(cell + 7.0 * fl)) - off) / cells;
+          // Each lock strays a little from the flow, and waves gently along its length.
+          float dev = (hash12(cell + 3.3) - 0.5) * 0.5;
+          vec2 d = normalize(flow + side * dev);
+          vec2 s = vec2(-d.y, d.x);
+          float wave = sin(t * 4.0 + rnd * 6.28) * 0.05 * t;
+          vec2 ctr = root + d * uLean * l * bend(t) + s * wave;
+          vec2 rel = p - ctr;
+          float along = dot(rel, d);
+          float across = dot(rel, s);
+          // Full and soft along most of its length, tapering toward the tip, where it splits into wisps.
+          float R = uLockR * mix(0.8, 1.25, hash12(cell + 9.1)) * (1.0 - 0.8 * smoothstep(0.45, 1.0, t));
+          float dd = length(vec2(across, along * 0.4));
+          float k = 1.0 - smoothstep(R * 0.55 - aa, R + aa, dd);
+          // Most nearby locks miss this point, or cannot beat the best so far: skip the fibre noise.
+          if (k <= cov) continue;
+          // Fibres: fine streaks along the lock, sparser toward the tip.
+          float strand = snoise(vec2(across * 170.0 + rnd * 13.0, along * 5.0));
+          k *= mix(smoothstep(0.15 + 0.5 * t, 0.45 + 0.45 * t, strand), 1.0 - 0.5 * t, strandAA);
+          if (k > cov) {
+            cov = k;
+            bestT = t;
+            bestRnd = rnd;
+            bestDir = d;
+          }
+        }
+      }
+    }
+  }
 
-  // Comb: one gentle flow that wanders slowly, pushed outward from the toy where it presses the pile.
-  float ang = 0.9 + (vnoise(p * 0.45 + 3.1) - 0.5) * 2.4 + (vnoise(p * 3.2) - 0.5) * 0.9;
-  vec2 comb = vec2(cos(ang), sin(ang));
-  vec2 outward = r > 0.001 ? p / r : vec2(0.0);
-  comb = normalize(comb + outward * (1.0 - press) * 2.0 + vec2(0.001));
-  vec2 side = vec2(-comb.y, comb.x);
-  float wind = uSway * sin(uTime * 0.6 + p.x * 1.3 + p.y * 0.9);
-  // Gravity: the long pile lies over, more toward the tips.
-  vec2 lean = (comb + vec2(wind, 0.5 * wind)) * pow(h, 1.6) * uLen * 0.9;
+  // Far away, the average look: no shimmer.
+  float avgT = clamp(h / max(lenMul, 1e-3), 0.0, 1.0);
+  if (h > 0.0) cov = mix(cov, 0.42 * (1.0 - avgT), far);
+  bestT = mix(bestT, avgT, far);
 
-  vec2 pl = p - lean;
-  // Locks are a little longer along the rug's overall nap than across it.
-  const vec2 NAP = vec2(0.62, 0.78);
-  vec2 q = vec2(dot(pl, vec2(-NAP.y, NAP.x)), dot(pl, NAP) * 0.6) * uDensity;
-  float cov = max(lock(q, h, lenMul), lock(mat2(0.8, -0.6, 0.6, 0.8) * q * 1.37 + 17.0, h, lenMul * 0.9));
-  // Fine fibres inside each lock: streaks along the comb, faded out where they are below a pixel.
-  vec2 fq = vec2(dot(pl, side) * 220.0, dot(pl, comb) * 14.0);
-  float strands = vnoise(fq) * 0.65 + vnoise(fq * 2.1 + 5.0) * 0.35;
-  float fw = fwidth(fq.x);
-  float fine = mix(strands, 0.5, smoothstep(0.5, 1.5, fw));
-  cov *= mix(1.0, smoothstep(0.2, 0.6, fine), 0.6 * h);
-  // Where a lock is smaller than a pixel, use its average coverage instead of shimmering.
-  float lw = length(fwidth(q));
-  float avgCov = clamp(0.8 * (1.0 - h / lenMul), 0.0, 1.0);
-  cov = mix(cov, avgCov, smoothstep(0.35, 1.2, lw));
-  if (h <= 0.0) cov = 1.0;
+  // Shading. Roots are dark (packed fibres shadow each other), tips catch the light.
+  float t = h > 0.0 ? bestT : 0.0;
+  float body = mix(0.46, 1.04, pow(t, 0.55)) * mix(0.93, 1.06, bestRnd);
+  // Lock tangent: rising from the root, then lying along its direction.
+  vec3 T = normalize(vec3(bestDir.x * uLean * 1.5 * sqrt(max(t, 0.02)), uLen, bestDir.y * uLean * 1.5 * sqrt(max(t, 0.02))));
+  vec3 V = normalize(cameraPosition - vWorld);
+  vec3 L = normalize(uLightDir);
+  float tl = dot(T, L);
+  float diffuse = mix(0.8, 1.0, sqrt(max(1.0 - tl * tl, 0.0)));
+  vec3 H = normalize(L + V);
+  float th = dot(T, H);
+  float sheen = pow(sqrt(max(1.0 - th * th, 0.0)), 48.0) * 0.22 * t;
+  // Soft contact shade round the toy's foot, deepest at the roots.
+  float rc = (r - uFoot) / 0.32;
+  float contact = 1.0 - 0.22 * exp(-rc * rc) * (1.0 - 0.6 * t);
+  contact *= mix(0.86, 1.0, smoothstep(uFoot - 0.5, uFoot, r));
+  // Gentle broad variation, so the rug is not one flat value, and soft grooves between groups of
+  // locks running along the flow (the fluffy, parted look of a sheepskin).
+  float broad = 0.96 + 0.08 * snoise(p * 0.5 + 2.0);
+  float groove = snoise(vec2(dot(p, side) * 2.2, dot(p, flow) * 0.5) + 4.0);
+  broad *= mix(0.84, 1.04, smoothstep(0.15, 0.75, groove));
 
-  // Lumps catch the window light on one side.
-  const float E = 0.03;
-  vec2 lg = vec2(lumps(p + vec2(E, 0.0)) - lumps(p - vec2(E, 0.0)), lumps(p + vec2(0.0, E)) - lumps(p - vec2(0.0, E))) / (2.0 * E) * 0.12;
-  vec3 ln = normalize(vec3(-lg.x, 1.0, -lg.y));
-  vec3 L = normalize(uLightPos - vWorld);
-  float rel = clamp(dot(ln, L) / max(L.y, 0.2), 0.85, 1.1);
-
-  // Self shadow: soft dark roots, bright tips. Contact occlusion around and under the toy.
-  float hr = clamp(h / max(lenMul, 0.05), 0.0, 1.0);
-  float ao = mix(0.76, 0.98, pow(hr, 0.7));
-  ao *= clamp(rel * mix(0.88, 1.03, lump) * (0.96 + 0.06 * fine), 0.8, 1.0);
-  float rc = (r - uFoot) / 0.3;
-  ao *= 1.0 - 0.14 * exp(-rc * rc);
-  ao *= mix(0.9, 1.0, smoothstep(uFoot - 0.6, uFoot, r));
-
-  float spot = spotAt();
-  float sun = cookieAt(0.4) * spot;
-  float shadeD = (1.0 - cookieAt(0.4)) * spot * uStrength;
-
-  vec3 col = uBase * ao * (1.0 - shadeD);
-  col += vec3(0.02, 0.01, -0.005) * sun * hr;
-  col = mix(col, uWall, wall * 0.7);
-  if (cov < 0.5) discard;
-  gl_FragColor = vec4(col, 1.0);
-  #include <colorspace_fragment>
+  vec3 col = uBase * body * diffuse * contact * broad + uSheen * sheen;
+  if (h <= 0.0) {
+    // Roots show dark between locks; pressed flat under a toy, the fibres show their lit sides.
+    float pressed = 1.0 - smoothstep(uFoot - 0.1, uFoot + 0.4, r);
+    col = uBase * mix(0.4, 0.72, pressed) * contact * broad;
+    cov = 1.0;
+  }
+  // The far rug softens a touch, like a shallow depth of field.
+  col = mix(col, uBase * 0.88, far * 0.5);
+  // No discard: an empty fragment just blends to nothing. Keeping discard out of the shader lets the
+  // GPU reject fragments outside the toy's stencil early in the overlay pass.
+  gl_FragColor = vec4(col, cov < 0.004 ? 0.0 : cov);
 }
 `
 
-type LightUniforms = {
-  light: THREE.SpotLight
-  cookie: THREE.Texture
-}
-
-function lightUniforms({ light, cookie }: LightUniforms) {
-  return {
-    uCookie: { value: cookie },
-    uLightMatrix: { value: light.shadow.matrix },
-    uLightPos: { value: light.position },
-    uSpotCos: { value: Math.cos(light.angle) },
-    uPenumbraCos: { value: Math.cos(light.angle * (1 - light.penumbra)) },
-  }
-}
-
-export function createTableMaterial(l: LightUniforms): THREE.ShaderMaterial {
+export function createTableMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: {
-      ...lightUniforms(l),
-      uBase: { value: new THREE.Color() },
-      uWall: { value: new THREE.Color() },
-      uStrength: { value: 0.26 },
-    },
-    vertexShader: TABLE_VERT,
+    uniforms: { uBase: { value: new THREE.Color() } },
+    vertexShader: FLOOR_VERT,
     fragmentShader: TABLE_FRAG,
     toneMapped: false,
   })
 }
 
-export function createFurMaterial(l: LightUniforms): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      ...lightUniforms(l),
-      uBase: { value: new THREE.Color() },
-      uWall: { value: new THREE.Color() },
-      uStrength: { value: 0.28 },
-      uCount: { value: 1 },
-      uLen: { value: 0.2 },
-      uDensity: { value: 30 },
-      uFoot: { value: 1.8 },
-      uTime: { value: 0 },
-      uSway: { value: 0.12 },
-    },
-    vertexShader: FUR_VERT,
-    fragmentShader: FUR_FRAG,
-    toneMapped: false,
-  })
+export type FurUniforms = {
+  uBase: { value: THREE.Color }
+  uSheen: { value: THREE.Color }
+  uLightDir: { value: THREE.Vector3 }
+  uCount: { value: number }
+  uFoot: { value: number }
+  uLen: { value: number }
+  uLean: { value: number }
+  uLockR: { value: number }
+  uCells: { value: number }
 }
 
-/** Neutral warm white the per-toy tints are blended toward, and the soft wall behind. */
-const WARM_WHITE = new THREE.Color('#f2eee7')
-const WALL_SHADE = new THREE.Color(0.86, 0.845, 0.83)
+export function createFurUniforms(): FurUniforms {
+  return {
+    uBase: { value: new THREE.Color() },
+    uSheen: { value: new THREE.Color(0.9, 0.93, 1.0) },
+    uLightDir: { value: new THREE.Vector3(-1.5, 7, -2).normalize() },
+    uCount: { value: 1 },
+    uFoot: { value: 1.8 },
+    uLen: { value: 0.2 },
+    uLean: { value: 0.7 },
+    uLockR: { value: 0.11 },
+    uCells: { value: 5 },
+  }
+}
 
-/** Surface colours for a toy tint: mostly warm white, a whisper of the tint. */
-export function surfaceColors(tint: string, base: THREE.Color, wall: THREE.Color): void {
-  base.set(tint).lerp(WARM_WHITE, 0.55)
-  wall.copy(base).multiply(WALL_SHADE)
+/** One fur material per pass: the plain rug, and the overlay pass that keeps only fibres in front of the toy's foot. */
+export function createFurMaterial(uniforms: FurUniforms, overlay = false): THREE.ShaderMaterial {
+  const m = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: FUR_VERT,
+    fragmentShader: FUR_FRAG,
+    transparent: true,
+    depthWrite: false,
+    depthTest: overlay,
+    toneMapped: false,
+  })
+  if (overlay) {
+    m.stencilWrite = true
+    m.stencilRef = 1
+    m.stencilFunc = THREE.EqualStencilFunc
+    m.stencilFail = THREE.KeepStencilOp
+    m.stencilZFail = THREE.KeepStencilOp
+    m.stencilZPass = THREE.KeepStencilOp
+  }
+  return m
+}
+
+/** Neutral warm whites the per-toy tints are blended toward. */
+const TABLE_WHITE = new THREE.Color('#f3f0ea')
+const FUR_WHITE = new THREE.Color('#f4f0e8')
+
+/** Table colour for a toy tint: mostly warm white, a whisper of the tint. */
+export function tableColor(tint: string, out: THREE.Color): THREE.Color {
+  return out.set(tint).lerp(TABLE_WHITE, 0.6)
+}
+
+/** Fur colour for a toy tint: a warm cream white with a whisper of the tint. */
+export function furColor(tint: string, out: THREE.Color): THREE.Color {
+  return out.set(tint).lerp(FUR_WHITE, 0.75)
 }

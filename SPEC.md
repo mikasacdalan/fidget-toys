@@ -24,10 +24,10 @@ Status: planned. Nothing built yet.
   - Spinner: one soft, rounded tri-lobe body in near-black soft-touch rubber (matte, with a faint sheen on the rounded edges). Each lobe has a flat disc face inside a thin groove ring, and the centre cap is a raised two-tier rubber button. No chrome, no gloss.
 - **Palette:** muted, with one soft accent per toy, such as sage, clay, oat or dusty blue.
 - **Backdrop:** warm off-white studio, slightly tinted per toy, with a soft contact shadow under the toy.
-- **Window light:** the toys sit by a sunny window. Warm dappled sunlight through leaves (recognisable small leaf shapes with soft edges, small round sun spots between them, and a faint window mullion) drifts and sways very slowly across the surface and the toys, with no cycle faster than about 8 s. Slightly brighter on the near-black spinner so the dapple still reads there. Still dapple with reduced motion or low quality.
-- **Surfaces:** two, with a quiet "table · fur" switch in the top bar next to the sound toggle (a group named "Surface", 44px targets). The choice is remembered. Default: table.
-  - Table: matte white plaster or stone with fine grain and tiny pits that the window light rakes across. It recedes into a soft, out-of-focus warm-grey wall with no horizon line. Per-toy tints only whisper through a neutral warm white.
-  - Fur: a soft white faux-fur rug with long, slightly matted pile and darker roots. It catches the same dapple. The pile is pressed short under the toy, with a little ruff and a soft contact shadow around it, so the toy looks nestled. It sways very slightly with the light (still with reduced motion). The rug is only as large as the camera sees. Fewer layers on small screens; under low quality the rug is replaced by the table.
+- **Surfaces:** two, with a quiet "table · fur" switch in the top bar next to the sound toggle (a group named "Surface", 44px targets). The choice is remembered. Default: fur.
+  - Fur (default): a long, fluffy, shaggy faux-sheepskin rug in warm white. Fibres clump into soft, wavy, tapered locks that lie over in big gentle swirls, with darker roots, lighter wispy tips and a soft cool sheen. Under each toy the pile is pressed flat and parted outward, with a soft ruff round it, so the toy sinks in a little (fibres in front overlap its base). The rug is still: it is drawn once into a texture behind the toys and only redrawn when the toy, surface, screen size or quality changes. Under low quality it is drawn at a lower resolution with fewer layers.
+  - Table: a matte, light warm-white surface with very fine grain and a soft falloff of light toward the edges and the back. Drawn once the same way.
+  - Per-toy tints only whisper through a neutral warm white.
 - **UI:** as little as possible. Thin icons, small type, good contrast.
 - **Name:** a one-word lowercase working name for now (for example "still", "fidget" or "squish"). Decide the final name later.
 - **Copy:** calm and plain, for example "press, pull, pop." No exclamation marks.
@@ -90,6 +90,7 @@ Stored in localStorage:
 - The last toy used.
 - Sound on or off.
 - Slime texture.
+- Surface (table or fur).
 
 The pop-it starts fresh every visit. A fresh sheet is part of the fun.
 
@@ -103,7 +104,7 @@ The pop-it starts fresh every visit. A fresh sheet is part of the fun.
 
 - Target 60fps on an iPhone from about 3 years ago and on mid-range Android.
 - Lower the pixel ratio and use simpler shading on weak GPUs. If the frame rate drops, the slime uses a lighter mesh and the clear jelly turns opaque-ish (no see-through).
-- Stop rendering when nothing is moving or the tab is hidden, to save battery. People may leave it open. The only exception is the window light, which ticks the background at a low rate (about 16 fps) while the tab is visible, and not at all with reduced motion or low quality. The frame-rate watch ignores these paced ticks.
+- Stop rendering when nothing is moving or the tab is hidden, to save battery. People may leave it open.
 
 ## Tech
 
