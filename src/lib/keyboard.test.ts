@@ -22,4 +22,10 @@ describe('keyToAction', () => {
     expect(keyToAction('a', 'popit')).toBeNull()
     expect(keyToAction('4', 'popit')).toBeNull()
   })
+
+  it('accepts only single digit keys', () => {
+    for (const k of [' 1', '+1', '01', '1e0', '0x1', '0', '', 'Digit1', 'ArrowUp']) {
+      expect(keyToAction(k, 'slime'), `key ${JSON.stringify(k)}`).toBeNull()
+    }
+  })
 })
