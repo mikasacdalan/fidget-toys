@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
@@ -102,16 +102,25 @@ export function PopIt() {
   useEffect(() => () => material.dispose(), [material])
 
   const finishFlip = useCallback(() => {
-    flipping.current = false
-    flipSpring.current = { value: 0, velocity: 0 }
     flipTarget.current = 0
-    if (spin.current) spin.current.rotation.x = 0
-    if (lift.current) lift.current.position.y = 0
+    lastPoint.current = null
     const next = flip(gridRef.current)
     gridRef.current = next
     setGrid(next)
     invalidate()
   }, [invalidate])
+
+  // Reset the pose in the same commit that swaps the grid, so no frame shows the old grid unrotated.
+  const seenSide = useRef(grid.side)
+  useLayoutEffect(() => {
+    if (seenSide.current === grid.side) return
+    seenSide.current = grid.side
+    if (spin.current) spin.current.rotation.x = 0
+    if (lift.current) lift.current.position.y = 0
+    flipSpring.current = { value: 0, velocity: 0 }
+    flipping.current = false
+    invalidate()
+  }, [grid.side, invalidate])
 
   const startFlip = useCallback(() => {
     flipping.current = true
