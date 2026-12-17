@@ -25,10 +25,12 @@ describe('slime textures', () => {
     expect(SLIME.butter.sounds.drag).toEqual([])
   })
 
-  it('every texture has a press sound that exists', () => {
+  it('every texture has a press sound, and every sound name exists', () => {
     for (const t of SLIME_TEXTURES) {
       expect(SLIME[t].sounds.press.length).toBeGreaterThan(0)
-      for (const s of SLIME[t].sounds.press) expect(SOUND_NAMES).toContain(s)
+      for (const kind of ['press', 'release', 'drag'] as const) {
+        for (const s of SLIME[t].sounds[kind]) expect(SOUND_NAMES).toContain(s)
+      }
     }
   })
 })

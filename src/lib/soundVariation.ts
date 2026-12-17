@@ -8,11 +8,12 @@ export function variation(rand: Rand = Math.random) {
 }
 
 export function pickOne<T>(items: readonly T[], rand: Rand = Math.random): T {
+  if (items.length === 0) throw new Error('pickOne: empty list')
   return items[Math.floor(rand() * items.length) % items.length]
 }
 
-/** Spinner whirr: pitch and volume follow speed. */
+/** Spinner whirr: pitch and volume follow speed. NaN counts as rest; infinities clamp to max. */
 export function spinLoopParams(omega: number) {
-  const s = Math.min(Math.abs(omega) / SPIN.maxOmega, 1)
+  const s = Number.isNaN(omega) ? 0 : Math.min(Math.abs(omega) / SPIN.maxOmega, 1)
   return { rate: 0.6 + 0.8 * s, volume: s === 0 ? 0 : 0.15 + 0.6 * s }
 }
