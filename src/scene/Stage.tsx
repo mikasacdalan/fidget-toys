@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
-import { Canvas, useThree } from '@react-three/fiber'
-import { ContactShadows, Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { ContactShadows, Environment, Lightformer } from '@react-three/drei'
 import { cameraDistance } from '../lib/camera'
 import { pickDpr } from '../lib/quality'
+import { createFrameStats, recordFrame } from '../lib/frameWatch'
 import { TOY_META, type Toy } from '../lib/toys'
 import { useLive } from '../state/live'
 
@@ -27,6 +28,20 @@ function CameraRig() {
   return null
 }
 
+/** Demand-safe quality watch: idle gaps reset the window instead of counting as slow frames. */
+function QualityWatch({ onDecline }: { onDecline: () => void }) {
+  const stats = useRef(createFrameStats())
+  const fired = useRef(false)
+  useFrame((_, delta) => {
+    stats.current = recordFrame(stats.current, delta)
+    if (stats.current.declined && !fired.current) {
+      fired.current = true
+      onDecline()
+    }
+  })
+  return null
+}
+
 export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
   const [dpr, setDpr] = useState(() =>
     pickDpr({ devicePixelRatio: window.devicePixelRatio, hardwareConcurrency: navigator.hardwareConcurrency }),
@@ -42,7 +57,7 @@ export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
     >
       {/* A real scene background, not a transparent canvas: see-through materials sample it. */}
       <color attach="background" args={[TOY_META[toy].tint]} />
-      <PerformanceMonitor
+      <QualityWatch
         onDecline={() => {
           setDpr([1, 1])
           setLowQuality(true)
@@ -60,7 +75,7 @@ export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
         <Lightformer form="ring" intensity={0.6} position={[0, 6, -4]} scale={3} />
       </Environment>
       {children}
-      <ContactShadows key={`shadow-${toy}`} position={[0, 0, 0]} opacity={0.32} blur={2.6} scale={9} far={2.5} resolution={256} frames={1} />
+      <ContactShadows position={[0, 0, 0]} opacity={0.32} blur={2.6} scale={9} far={2.5} resolution={256} frames={Infinity} />
     </Canvas>
   )
 }
