@@ -26,6 +26,27 @@ const BODY_MATERIAL = new THREE.MeshPhysicalMaterial({ color: '#232325', roughne
 const CAP_MATERIAL = new THREE.MeshPhysicalMaterial({ color: '#232325', roughness: 0.68, metalness: 0, sheen: 0.4, sheenRoughness: 0.6, sheenColor: '#a4a4ab' })
 const GROOVE_MATERIAL = new THREE.MeshStandardMaterial({ color: '#121214', roughness: 0.95, metalness: 0 })
 
+// Radial alpha falloff (alphaMap reads greyscale) for the trail disc: strongest mid-radius, fading to fully transparent at the rim.
+function makeTrailTexture() {
+  if (typeof document === 'undefined') return null
+  const size = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+  g.addColorStop(0, 'rgb(140,140,140)')
+  g.addColorStop(0.55, 'rgb(255,255,255)')
+  g.addColorStop(0.8, 'rgb(150,150,150)')
+  g.addColorStop(1, 'rgb(0,0,0)')
+  ctx.fillStyle = '#000'
+  ctx.fillRect(0, 0, size, size)
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, size, size)
+  return new THREE.CanvasTexture(canvas)
+}
+const TRAIL_TEXTURE = makeTrailTexture()
+
 const now = () => performance.now() / 1000
 
 export function Spinner() {
@@ -141,7 +162,7 @@ export function Spinner() {
       </group>
       <mesh position={[0, HEIGHT + 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
         <circleGeometry args={[LOBE_DIST + LOBE_RADIUS, 64]} />
-        <meshBasicMaterial ref={trail} color="#2a2a2e" transparent opacity={0} depthWrite={false} />
+        <meshBasicMaterial ref={trail} color="#2a2a2e" alphaMap={TRAIL_TEXTURE} transparent opacity={0} depthWrite={false} />
       </mesh>
     </group>
   )
