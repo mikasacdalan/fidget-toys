@@ -20,7 +20,8 @@ function smin(a: number, b: number, k: number) {
   return Math.min(a, b) - (h * h * k) / 4
 }
 
-function bodySdf(x: number, y: number) {
+/** Signed distance to the body outline, in the outline's own plane (y here is -z in the world). */
+export function bodySdf(x: number, y: number) {
   let d = Math.hypot(x, y) - CENTRE_RADIUS
   for (const a of LOBE_ANGLES) {
     d = smin(d, Math.hypot(x - Math.cos(a) * LOBE_DIST, y - Math.sin(a) * LOBE_DIST) - LOBE_RADIUS, FILLET)

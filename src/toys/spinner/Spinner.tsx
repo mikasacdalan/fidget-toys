@@ -7,7 +7,9 @@ import { updateSpinLoop, stopSpinLoop } from '../../audio/sounds'
 import { useApp } from '../../state/store'
 import { useLive } from '../../state/live'
 
+import { flatRaycast } from '../../lib/raycast'
 import {
+  bodySdf,
   BODY_GEOMETRY,
   CAP_GEOMETRY,
   FACE_GEOMETRY,
@@ -19,6 +21,9 @@ import {
 } from './spinnerGeometry'
 
 const TOP_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -HEIGHT)
+/** Pointer hits test the body's outline on its top face, not every one of its triangles. */
+const BODY_RAYCAST = flatRaycast(HEIGHT / 2, (x, z) => bodySdf(x, -z) < 0.02)
+const NO_RAYCAST = () => null
 const KEY_BOOST = 15
 
 // Soft-touch black rubber: matte, with a faint sheen so the rounded edges catch soft light.
@@ -133,14 +138,14 @@ export function Spinner() {
   return (
     <group onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={onLostCapture}>
       <group ref={group} position={[0, HEIGHT / 2, 0]}>
-        <mesh geometry={BODY_GEOMETRY} material={BODY_MATERIAL} />
+        <mesh geometry={BODY_GEOMETRY} material={BODY_MATERIAL} raycast={BODY_RAYCAST} />
         {LOBE_ANGLES.map((a) => (
           <group key={a} position={[Math.cos(a) * LOBE_DIST, HEIGHT / 2, -Math.sin(a) * LOBE_DIST]}>
-            <mesh geometry={FACE_GEOMETRY} material={BODY_MATERIAL} />
+            <mesh geometry={FACE_GEOMETRY} material={BODY_MATERIAL} raycast={NO_RAYCAST} />
             <mesh position={[0, 0.0015, 0]} geometry={GROOVE_GEOMETRY} material={GROOVE_MATERIAL} raycast={() => null} />
           </group>
         ))}
-        <mesh position={[0, HEIGHT / 2, 0]} geometry={CAP_GEOMETRY} material={CAP_MATERIAL} />
+        <mesh position={[0, HEIGHT / 2, 0]} geometry={CAP_GEOMETRY} material={CAP_MATERIAL} raycast={NO_RAYCAST} />
       </group>
       <mesh position={[0, HEIGHT + 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
         <circleGeometry args={[LOBE_DIST + LOBE_RADIUS, 64]} />

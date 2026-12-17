@@ -7,6 +7,7 @@ import { play, playAny } from '../../audio/sounds'
 import { useApp } from '../../state/store'
 import { useLive } from '../../state/live'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { discRaycast } from '../../lib/raycast'
 
 // Round pop-it, laid out like the classic toy: rows of 3, 5, 6, 6, 5, 3.
 const LAYOUT = [3, 5, 6, 6, 5, 3] as const
@@ -113,6 +114,15 @@ function ridgeLines(): { z: number; length: number }[] {
 }
 
 const SHEET_EXTENT = R_IN + 0.04
+
+/*
+  Pointer hits test flat discs instead of every triangle (the caps alone are tens of thousands,
+  with morph targets): a bubble at its collar, the whole toy at its top face. Purely decorative
+  parts are not tested at all.
+*/
+const CAP_RAYCAST = discRaycast(0, COLLAR_R)
+const SHEET_RAYCAST = discRaycast(THICK, R_OUT)
+const NO_RAYCAST = () => null
 
 function makeSilicone(aoMap?: THREE.Texture): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
@@ -266,8 +276,8 @@ function Bubble({ x, z, popped, materials, resetDelay, onDown }: BubbleProps) {
 
   return (
     <group position={[x, 0, z]}>
-      <mesh ref={top} geometry={CAP} material={shown ? materials.dimple : materials.dome} position={[0, THICK, 0]} onPointerDown={down} castShadow receiveShadow />
-      <mesh ref={bottom} geometry={CAP} material={shown ? materials.dome : materials.dimple} rotation={[Math.PI, 0, 0]} castShadow receiveShadow />
+      <mesh ref={top} geometry={CAP} material={shown ? materials.dimple : materials.dome} position={[0, THICK, 0]} onPointerDown={down} raycast={CAP_RAYCAST} castShadow receiveShadow />
+      <mesh ref={bottom} geometry={CAP} material={shown ? materials.dome : materials.dimple} rotation={[Math.PI, 0, 0]} raycast={NO_RAYCAST} castShadow receiveShadow />
     </group>
   )
 }
@@ -463,12 +473,12 @@ export function PopIt() {
       <group position={[0, THICK / 2, 0]}>
         <group ref={spin}>
           <group ref={content} position={[0, -THICK / 2, 0]}>
-            <mesh geometry={SHEET} material={materials.sheet} castShadow receiveShadow />
-            <mesh geometry={RIM} material={material} castShadow receiveShadow />
+            <mesh geometry={SHEET} material={materials.sheet} raycast={SHEET_RAYCAST} castShadow receiveShadow />
+            <mesh geometry={RIM} material={material} raycast={NO_RAYCAST} castShadow receiveShadow />
             {RIDGES.map(({ z, geo }) => (
               <group key={z} position={[0, 0, z]}>
-                <mesh geometry={geo} material={material} position={[0, THICK, 0]} castShadow receiveShadow />
-                <mesh geometry={geo} material={material} castShadow receiveShadow />
+                <mesh geometry={geo} material={material} position={[0, THICK, 0]} raycast={NO_RAYCAST} castShadow receiveShadow />
+                <mesh geometry={geo} material={material} raycast={NO_RAYCAST} castShadow receiveShadow />
               </group>
             ))}
             {grid.popped.map((popped, i) => {

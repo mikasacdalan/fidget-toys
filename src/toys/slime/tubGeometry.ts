@@ -19,6 +19,60 @@ export function jellyRestAt(x: number, z: number): number {
 }
 
 /**
+ * Where a ray (in the jelly's local space) first meets the jelly at rest: its domed top or its side
+ * wall. Returns the distance along the ray (in units of `dir`'s length), or null for a miss. A
+ * cheap, exact stand-in for raycasting the jelly mesh's tens of thousands of triangles.
+ */
+export function intersectJellyRest(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+): number | null {
+  const R2 = JELLY_R * JELLY_R
+  const k = JELLY_DOME / R2
+  let best = Infinity
+  // Top: y = EDGE + DOME (1 - (x² + z²) / R²), a paraboloid.
+  const a = k * (dx * dx + dz * dz)
+  const b = 2 * k * (ox * dx + oz * dz) + dy
+  const c = k * (ox * ox + oz * oz) + oy - JELLY_EDGE_Y - JELLY_DOME
+  const roots: number[] = []
+  if (Math.abs(a) < 1e-12) {
+    if (Math.abs(b) > 1e-12) roots.push(-c / b)
+  } else {
+    const disc = b * b - 4 * a * c
+    if (disc >= 0) {
+      const sq = Math.sqrt(disc)
+      roots.push((-b - sq) / (2 * a), (-b + sq) / (2 * a))
+    }
+  }
+  for (const t of roots) {
+    if (t < 0 || t >= best) continue
+    const x = ox + dx * t
+    const z = oz + dz * t
+    if (x * x + z * z <= R2) best = t
+  }
+  // Side wall: x² + z² = R², from the tub floor up to the rim of the top.
+  const qa = dx * dx + dz * dz
+  if (qa > 1e-12) {
+    const qb = 2 * (ox * dx + oz * dz)
+    const qc = ox * ox + oz * oz - R2
+    const disc = qb * qb - 4 * qa * qc
+    if (disc >= 0) {
+      const sq = Math.sqrt(disc)
+      for (const t of [(-qb - sq) / (2 * qa), (-qb + sq) / (2 * qa)]) {
+        if (t < 0 || t >= best) continue
+        const y = oy + dy * t
+        if (y >= TUB_FLOOR && y <= JELLY_EDGE_Y) best = t
+      }
+    }
+  }
+  return best === Infinity ? null : best
+}
+
+/**
  * A clear, round, shallow plastic tub: thin walls, a softly rolled rim and a faint screw-thread
  * band below it. Lathed, so it is closed and smooth; its base sits on y = 0.
  */

@@ -210,7 +210,8 @@ export function stampFinger(f: JellyField, finger: Finger): number {
       h[k] += share * f.fade[k] * Math.exp(-t * t) * (1 + ahead * Math.max(0, (cx * dx + cz * dz) / d))
     }
   }
-  for (let pass = 0; pass < CREASE_PASSES; pass++) softenCrease(f, x, z, r, i0, i1, j0, j1)
+  const w = creaseWeights(f, x, z, r, i0, i1, j0, j1)
+  for (let pass = 0; pass < CREASE_PASSES; pass++) softenCrease(f, w, i0, i1, j0, j1)
   settle(f, x, z, r, i0, i1, j0, j1)
   return removed
 }
@@ -301,6 +302,20 @@ function slump(f: JellyField, i0: number, i1: number, j0: number, j1: number) {
   const { n, h, rest, cap, inside } = f
   const step = f.maxSlope * f.cell
   let worst = 0
+  // Bounding box of the cells that moved this sweep: only pairs touching them can have become too
+  // steep, so the next sweep looks only there (plus one cell round). Usually a small patch.
+  let mi0 = n
+  let mi1 = -1
+  let mj0 = n
+  let mj1 = -1
+  const touch = (k: number) => {
+    const i = k % n
+    const j = (k - i) / n
+    if (i < mi0) mi0 = i
+    if (i > mi1) mi1 = i
+    if (j < mj0) mj0 = j
+    if (j > mj1) mj1 = j
+  }
   const flow = (a: number, b: number) => {
     if (!inside[b]) return
     let hi = a
@@ -316,15 +331,23 @@ function slump(f: JellyField, i0: number, i1: number, j0: number, j1: number) {
     worst = Math.max(worst, over)
     h[hi] -= q
     h[lo] += q
+    touch(hi)
+    touch(lo)
   }
+  let si0 = i0
+  let si1 = i1
+  let sj0 = j0
+  let sj1 = j1
   for (let sweep = 0; sweep < TALUS_SWEEPS; sweep++) {
     worst = 0
+    mi0 = mj0 = n
+    mi1 = mj1 = -1
     // Alternate the sweep direction so material is not dragged one way.
     const back = sweep % 2 === 1
-    for (let jj = j0; jj <= j1; jj++) {
-      const j = back ? j1 - (jj - j0) : jj
-      for (let ii = i0; ii <= i1; ii++) {
-        const i = back ? i1 - (ii - i0) : ii
+    for (let jj = sj0; jj <= sj1; jj++) {
+      const j = back ? sj1 - (jj - sj0) : jj
+      for (let ii = si0; ii <= si1; ii++) {
+        const i = back ? si1 - (ii - si0) : ii
         const k = j * n + i
         if (!inside[k]) continue
         if (i < i1) flow(k, k + 1)
@@ -332,6 +355,10 @@ function slump(f: JellyField, i0: number, i1: number, j0: number, j1: number) {
       }
     }
     if (worst <= TALUS_TOL) break
+    si0 = Math.max(i0, mi0 - 1)
+    si1 = Math.min(i1, mi1 + 1)
+    sj0 = Math.max(j0, mj0 - 1)
+    sj1 = Math.min(j1, mj1 + 1)
   }
 }
 
@@ -343,13 +370,32 @@ const CREASE_PASSES = 2
  * Softens the sharp lip and steep walls round a fresh dent, so it reads as smooth, wet jelly rather
  * than a cut. Jelly flows between neighbouring cells (no flow through the tub wall), so volume is kept.
  */
-function softenCrease(f: JellyField, x: number, z: number, r: number, i0: number, i1: number, j0: number, j1: number) {
-  const { n, cell, h, inside } = f
-  const weight = (i: number, j: number) => {
-    const d = Math.hypot(-f.half + (i + 0.5) * cell - x, -f.half + (j + 0.5) * cell - z) / r
-    const t = (d - 1) / 0.45
-    return Math.exp(-t * t)
+let creaseScratch = new Float32Array(0)
+
+/** How strongly each cell of a stamp's box is softened: a soft ring at the fingertip's edge. Worked out once per stamp. */
+function creaseWeights(f: JellyField, x: number, z: number, r: number, i0: number, i1: number, j0: number, j1: number): Float32Array {
+  const W = i1 - i0 + 1
+  const size = W * (j1 - j0 + 1)
+  if (creaseScratch.length < size) creaseScratch = new Float32Array(size)
+  const w = creaseScratch
+  for (let j = j0; j <= j1; j++) {
+    const cz = -f.half + (j + 0.5) * f.cell - z
+    for (let i = i0; i <= i1; i++) {
+      const d = Math.hypot(-f.half + (i + 0.5) * f.cell - x, cz) / r
+      const t = (d - 1) / 0.45
+      w[(j - j0) * W + (i - i0)] = Math.exp(-t * t)
+    }
   }
+  return w
+}
+
+/**
+ * Softens the sharp lip and steep walls round a fresh dent, so it reads as smooth, wet jelly rather
+ * than a cut. Jelly flows between neighbouring cells (no flow through the tub wall), so volume is kept.
+ */
+function softenCrease(f: JellyField, weights: Float32Array, i0: number, i1: number, j0: number, j1: number) {
+  const { n, h, inside } = f
+  const W = i1 - i0 + 1
   const flow = (a: number, b: number, wa: number, wb: number) => {
     if (!inside[b]) return
     const w = ((CREASE_SOFTEN * (wa + wb)) / 2) * Math.min(f.fade[a], f.fade[b])
@@ -359,12 +405,13 @@ function softenCrease(f: JellyField, x: number, z: number, r: number, i0: number
     h[b] += q
   }
   for (let j = j0; j <= j1; j++) {
+    const row = (j - j0) * W - i0
     for (let i = i0; i <= i1; i++) {
       const k = j * n + i
       if (!inside[k]) continue
-      const wk = weight(i, j)
-      if (i < i1) flow(k, k + 1, wk, weight(i + 1, j))
-      if (j < j1) flow(k, k + n, wk, weight(i, j + 1))
+      const wk = weights[row + i]
+      if (i < i1) flow(k, k + 1, wk, weights[row + i + 1])
+      if (j < j1) flow(k, k + n, wk, weights[row + W + i])
     }
   }
 }

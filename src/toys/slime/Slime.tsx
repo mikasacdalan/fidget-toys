@@ -16,7 +16,7 @@ import {
   createSlimeUniforms,
   createTubMaterial,
 } from './slimeMaterial'
-import { createJellyGeometry, createTubFloorGeometry, createTubGeometry, JELLY_R, jellyRestAt, TUB_FLOOR, TUB_H } from './tubGeometry'
+import { createJellyGeometry, createTubFloorGeometry, createTubGeometry, intersectJellyRest, JELLY_R, jellyRestAt, TUB_FLOOR, TUB_H } from './tubGeometry'
 
 const POKE_MS = 180
 const MORPH_S = 0.4
@@ -39,6 +39,8 @@ const WALL_MARGIN = 0.24
 const START_DEPTH = 0.16
 /** A dent's walls curve up to just above the rest surface at the fingertip's edge. */
 const DENT_LIP = 0.02
+/** A finger held still is only stamped again once it has sunk this much deeper (world units). */
+const HELD_MIN_SINK = 0.002
 /** Keyboard poke: how deep the dent at the centre goes. */
 const KEY_POKE_DEPTH = 0.3
 /** Drag stamps are spaced this share of a fingertip apart. */
@@ -54,6 +56,25 @@ const RELAX_DECAY = 0.025
 /** Low quality: clear jelly becomes an opaque-ish, deeper aqua. */
 const LOW_QUALITY_TINT = new THREE.Color('#6cc8d8')
 const UP = new THREE.Vector3(0, 1, 0)
+
+const _inv = new THREE.Matrix4()
+const _ray = new THREE.Ray()
+/**
+ * Pointer hits on the jelly, worked out against its rest shape directly instead of testing every
+ * triangle of the dense mesh (which cost milliseconds per pointer event). Same answer: the mesh
+ * is the rest shape, and the shader does the deforming.
+ */
+function raycastJelly(this: THREE.Mesh, raycaster: THREE.Raycaster, intersects: THREE.Intersection[]) {
+  _inv.copy(this.matrixWorld).invert()
+  _ray.copy(raycaster.ray).applyMatrix4(_inv)
+  const { origin: o, direction: d } = _ray
+  const t = intersectJellyRest(o.x, o.y, o.z, d.x, d.y, d.z)
+  if (t === null) return
+  const point = _ray.at(t, new THREE.Vector3()).applyMatrix4(this.matrixWorld)
+  const distance = raycaster.ray.origin.distanceTo(point)
+  if (distance < raycaster.near || distance > raycaster.far) return
+  intersects.push({ distance, point, object: this })
+}
 
 type Look = {
   color: THREE.Color
@@ -87,6 +108,8 @@ type Finger = {
   /** Distance carved since the last drag sound, and when that sound played. */
   soundDist: number
   soundT: number
+  /** How deep the finger had sunk at its last stamp. */
+  sunk: number
 }
 
 /** A few tiny air bubbles suspended low in the jelly: [x, y, z, radius]. */
@@ -208,11 +231,12 @@ export function Slime() {
 
   const press = (f: Finger, x: number, z: number, nowMs: number) => {
     const p = params()
+    f.sunk = depthAfter(p, nowMs - f.t)
     stampFinger(field, {
       x,
       z,
       r: p.finger,
-      tipY: jellyRestAt(x, z) - depthAfter(p, nowMs - f.t),
+      tipY: jellyRestAt(x, z) - f.sunk,
       topY: jellyRestAt(x, z) + DENT_LIP,
       dirX: f.dirX,
       dirZ: f.dirZ,
@@ -272,6 +296,7 @@ export function Slime() {
       moved: 0,
       soundDist: 0,
       soundT: now,
+      sunk: 0,
     }
     fingers.current.set(e.pointerId, f)
     press(f, f.x, f.z, now)
@@ -346,13 +371,19 @@ export function Slime() {
   useFrame((state, dt) => {
     let moving = false
 
-    // Held fingers keep sinking deeper.
+    // Held fingers keep sinking deeper: stamped again once they have sunk a little further, so a
+    // finger resting still does not redo the whole fold settling every frame for nothing.
     if (fingers.current.size > 0) {
       const now = performance.now()
-      for (const f of fingers.current.values()) press(f, f.x, f.z, now)
-      fieldTexture.needsUpdate = true
+      const p = params()
+      for (const f of fingers.current.values()) {
+        // Still sinking: keep frames coming. Fully sunk: nothing changes until it moves.
+        if (p.maxDepth - f.sunk > HELD_MIN_SINK) moving = true
+        if (depthAfter(p, now - f.t) - f.sunk < HELD_MIN_SINK) continue
+        press(f, f.x, f.z, now)
+        fieldTexture.needsUpdate = true
+      }
       lastTouch.current = now
-      moving = true
     }
 
     const m = morph.current
@@ -381,6 +412,7 @@ export function Slime() {
         ref={mesh}
         geometry={geometry}
         material={material}
+        raycast={raycastJelly}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
