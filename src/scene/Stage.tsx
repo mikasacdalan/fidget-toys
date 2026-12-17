@@ -54,6 +54,7 @@ export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
       dpr={dpr}
       camera={{ fov: FOV, near: 0.1, far: 100, position: [0, 4, 4] }}
       gl={{ antialias: true }}
+      shadows={{ enabled: true, type: THREE.PCFShadowMap }}
     >
       {/* A real scene background, not a transparent canvas: see-through materials sample it. */}
       <color attach="background" args={[TOY_META[toy].tint]} />
@@ -64,18 +65,34 @@ export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
         }}
       />
       <CameraRig />
-      <ambientLight intensity={0.45} />
-      <directionalLight position={[3, 6, 4]} intensity={1.1} />
-      {/* Soft studio: a large key softbox, a fill, a rim, and a thin strip for crisp highlights on glossy and metal. */}
+      <ambientLight intensity={0.3} />
+      {/* Key light. Only meshes that opt in cast or receive its shadow; a wide filter radius keeps the edges soft. */}
+      <directionalLight
+        position={[-1.5, 7, -2]}
+        intensity={1.5}
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-radius={8}
+        shadow-intensity={0.75}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.02}
+        shadow-camera-left={-3}
+        shadow-camera-right={3}
+        shadow-camera-top={3}
+        shadow-camera-bottom={-3}
+        shadow-camera-near={1}
+        shadow-camera-far={16}
+      />
+      {/* Soft studio: a broad overhead key softbox (less directional), a fill, a rim, and a thin strip for crisp highlights on glossy and metal. */}
       <Environment resolution={512}>
-        <Lightformer form="rect" intensity={2.2} position={[0, 5, 3]} scale={[8, 3, 1]} />
+        <Lightformer form="rect" intensity={1.8} position={[0, 6, 0.5]} scale={[10, 7, 1]} />
         <Lightformer form="rect" intensity={0.8} position={[-5, 2, 1]} scale={[3, 5, 1]} />
         <Lightformer form="rect" intensity={0.6} position={[5, 2, -2]} scale={[3, 5, 1]} />
         <Lightformer form="rect" intensity={3} position={[2.5, 3, 3]} scale={[0.3, 4, 1]} />
         <Lightformer form="ring" intensity={0.6} position={[0, 6, -4]} scale={3} />
       </Environment>
       {children}
-      <ContactShadows position={[0, 0, 0]} opacity={0.32} blur={2.6} scale={9} far={2.5} resolution={256} frames={Infinity} />
+      <ContactShadows position={[0, 0, 0]} opacity={0.28} blur={3.2} scale={10} far={2.5} resolution={512} frames={Infinity} />
     </Canvas>
   )
 }

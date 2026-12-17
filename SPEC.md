@@ -20,7 +20,7 @@ Status: planned. Nothing built yet.
   - Glossy slime: opaque pastel blue and very glossy, with crisp highlights.
   - Butter slime: opaque warm cream, soft and matte.
   - Crunchy slime: pale pink, with clearly visible foam-bead bumps.
-  - Pop-it: soft-touch silicone with a faint sheen.
+  - Pop-it: dusty pink soft-touch silicone with a faint sheen and soft, realistic shadows.
   - Spinner: one soft, rounded tri-lobe body in near-black soft-touch rubber (matte, with a faint sheen on the rounded edges). Each lobe has a flat disc face inside a thin groove ring, and the centre cap is a raised two-tier rubber button. No chrome, no gloss.
 - **Palette:** muted, with one soft accent per toy, such as sage, clay, oat or dusty blue.
 - **Backdrop:** warm off-white studio, slightly tinted per toy, with a soft contact shadow under the toy.
@@ -56,7 +56,7 @@ Each texture changes how the slime deforms, how fast it settles back, and its so
 
 ### Pop-it
 
-- One shape, a rounded square or circle grid, in a muted colour.
+- One shape: a round sheet of 28 bubbles in rows of 3, 5, 6, 6, 5 and 3, with thin ridges between the rows and a raised rim, in a dusty pastel pink.
 - Tap a bubble to pop it. Drag across bubbles to pop several at once.
 - When every bubble is popped, it flips over automatically with a soft animation, so you can pop the other side.
 
