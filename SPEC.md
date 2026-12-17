@@ -24,6 +24,7 @@ Status: planned. Nothing built yet.
   - Spinner: one soft, rounded tri-lobe body in near-black soft-touch rubber (matte, with a faint sheen on the rounded edges). Each lobe has a flat disc face inside a thin groove ring, and the centre cap is a raised two-tier rubber button. No chrome, no gloss.
 - **Palette:** muted, with one soft accent per toy, such as sage, clay, oat or dusty blue.
 - **Backdrop:** warm off-white studio, slightly tinted per toy, with a soft contact shadow under the toy.
+- **Window light:** the toys sit on a table by a sunny window. Soft, warm leaf-and-branch dapple (with a faint window mullion) drifts and sways very slowly across the table and the toys, with no cycle faster than about 8 s. The table melts into the backdrop with no horizon. Still dapple with reduced motion or low quality.
 - **UI:** as little as possible. Thin icons, small type, good contrast.
 - **Name:** a one-word lowercase working name for now (for example "still", "fidget" or "squish"). Decide the final name later.
 - **Copy:** calm and plain, for example "press, pull, pop." No exclamation marks.
@@ -100,7 +101,7 @@ The pop-it starts fresh every visit. A fresh sheet is part of the fun.
 
 - Target 60fps on an iPhone from about 3 years ago and on mid-range Android.
 - Lower the pixel ratio and use simpler shading on weak GPUs. If the frame rate drops, the slime uses a lighter mesh and the clear jelly turns opaque-ish (no see-through).
-- Stop rendering when nothing is moving or the tab is hidden, to save battery. People may leave it open.
+- Stop rendering when nothing is moving or the tab is hidden, to save battery. People may leave it open. The only exception is the window light, which ticks the background at a low rate (about 16 fps) while the tab is visible, and not at all with reduced motion or low quality. The frame-rate watch ignores these paced ticks.
 
 ## Tech
 

@@ -4,9 +4,10 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei'
 import { cameraDistance } from '../lib/camera'
 import { pickDpr } from '../lib/quality'
-import { createFrameStats, recordFrame } from '../lib/frameWatch'
+import { createFrameStats, recordFrame, takePacedTick } from '../lib/frameWatch'
 import { TOY_META, type Toy } from '../lib/toys'
 import { useLive } from '../state/live'
+import { WindowLight } from './WindowLight'
 
 const FOV = 35
 const ELEVATION = THREE.MathUtils.degToRad(50)
@@ -28,12 +29,13 @@ function CameraRig() {
   return null
 }
 
-/** Demand-safe quality watch: idle gaps reset the window instead of counting as slow frames. */
+/** Demand-safe quality watch: idle gaps reset the window, and the window light's paced background
+    ticks (and the frame after each) are not sampled, so a calm idle scene never reads as a slow GPU. */
 function QualityWatch({ onDecline }: { onDecline: () => void }) {
   const stats = useRef(createFrameStats())
   const fired = useRef(false)
   useFrame((_, delta) => {
-    stats.current = recordFrame(stats.current, delta)
+    stats.current = recordFrame(stats.current, delta, takePacedTick())
     if (stats.current.declined && !fired.current) {
       fired.current = true
       onDecline()
@@ -65,11 +67,13 @@ export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
         }}
       />
       <CameraRig />
-      <ambientLight intensity={0.3} />
+      <ambientLight intensity={0.2} />
+      {/* Warm window light with drifting leaf dapple, and the table it falls on. */}
+      <WindowLight tint={TOY_META[toy].tint} />
       {/* Key light. Only meshes that opt in cast or receive its shadow; a wide filter radius keeps the edges soft. */}
       <directionalLight
         position={[-1.5, 7, -2]}
-        intensity={1.5}
+        intensity={0.6}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-radius={8}
