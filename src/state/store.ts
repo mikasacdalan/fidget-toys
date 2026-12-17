@@ -5,18 +5,24 @@ import { SLIME_TEXTURES, type SlimeTexture } from '../lib/slimeTextures'
 
 export const STORAGE_KEY = 'fidget-toys:v1'
 
+export const SURFACES = ['table', 'fur'] as const
+export type Surface = (typeof SURFACES)[number]
+
 const isToy = (v: unknown): v is Toy => (TOYS as readonly unknown[]).includes(v)
 const isTexture = (v: unknown): v is SlimeTexture =>
   (SLIME_TEXTURES as readonly unknown[]).includes(v)
+const isSurface = (v: unknown): v is Surface => (SURFACES as readonly unknown[]).includes(v)
 
 export type AppState = {
   toy: Toy
   soundOn: boolean
   slimeTexture: SlimeTexture
+  surface: Surface
   hintsSeen: Record<Toy, boolean>
   setToy: (toy: Toy) => void
   toggleSound: () => void
   setSlimeTexture: (texture: SlimeTexture) => void
+  setSurface: (surface: Surface) => void
   markHintSeen: (toy: Toy) => void
 }
 
@@ -26,10 +32,12 @@ export const useApp = create<AppState>()(
       toy: 'slime',
       soundOn: false,
       slimeTexture: 'glossy',
+      surface: 'table',
       hintsSeen: { slime: false, popit: false, spinner: false },
       setToy: (toy) => set({ toy }),
       toggleSound: () => set((s) => ({ soundOn: !s.soundOn })),
       setSlimeTexture: (slimeTexture) => set({ slimeTexture }),
+      setSurface: (surface) => set({ surface }),
       markHintSeen: (toy) =>
         set((s) => (s.hintsSeen[toy] ? s : { hintsSeen: { ...s.hintsSeen, [toy]: true } })),
     }),
@@ -47,6 +55,7 @@ export const useApp = create<AppState>()(
           ...current,
           toy: isToy(p.toy) ? p.toy : current.toy,
           slimeTexture: isTexture(p.slimeTexture) ? p.slimeTexture : current.slimeTexture,
+          surface: isSurface(p.surface) ? p.surface : current.surface,
           soundOn: typeof p.soundOn === 'boolean' ? p.soundOn : current.soundOn,
           hintsSeen,
         }
@@ -55,6 +64,7 @@ export const useApp = create<AppState>()(
         toy: s.toy,
         soundOn: s.soundOn,
         slimeTexture: s.slimeTexture,
+        surface: s.surface,
         hintsSeen: s.hintsSeen,
       }),
     },

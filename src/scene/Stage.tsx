@@ -7,6 +7,7 @@ import { pickDpr } from '../lib/quality'
 import { createFrameStats, recordFrame, takePacedTick } from '../lib/frameWatch'
 import { TOY_META, type Toy } from '../lib/toys'
 import { useLive } from '../state/live'
+import type { Surface } from '../state/store'
 import { WindowLight } from './WindowLight'
 
 const FOV = 35
@@ -44,11 +45,15 @@ function QualityWatch({ onDecline }: { onDecline: () => void }) {
   return null
 }
 
-export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
+/** Height of the pressed pile under a toy on the fur rug, where its contact shadow lies. */
+const FUR_CONTACT_Y = 0.025
+
+export function Stage({ toy, surface, children }: { toy: Toy; surface: Surface; children: ReactNode }) {
   const [dpr, setDpr] = useState(() =>
     pickDpr({ devicePixelRatio: window.devicePixelRatio, hardwareConcurrency: navigator.hardwareConcurrency }),
   )
   const setLowQuality = useLive((s) => s.setLowQuality)
+  const onFur = useLive((s) => !s.lowQuality) && surface === 'fur'
   return (
     <Canvas
       className="stage"
@@ -68,8 +73,8 @@ export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
       />
       <CameraRig />
       <ambientLight intensity={0.2} />
-      {/* Warm window light with drifting leaf dapple, and the table it falls on. */}
-      <WindowLight tint={TOY_META[toy].tint} />
+      {/* Warm window light with drifting leaf dapple, and the table or rug it falls on. */}
+      <WindowLight toy={toy} surface={surface} />
       {/* Key light. Only meshes that opt in cast or receive its shadow; a wide filter radius keeps the edges soft. */}
       <directionalLight
         position={[-1.5, 7, -2]}
@@ -96,7 +101,7 @@ export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
         <Lightformer form="ring" intensity={0.6} position={[0, 6, -4]} scale={3} />
       </Environment>
       {children}
-      <ContactShadows position={[0, 0, 0]} opacity={0.28} blur={3.2} scale={10} far={2.5} resolution={512} frames={Infinity} />
+      <ContactShadows position={[0, onFur ? FUR_CONTACT_Y : 0, 0]} opacity={onFur ? 0.22 : 0.28} blur={3.2} scale={10} far={2.5} resolution={512} frames={Infinity} />
     </Canvas>
   )
 }

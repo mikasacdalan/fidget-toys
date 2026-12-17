@@ -59,7 +59,15 @@ button {
 
 button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; border-radius: 999px; }
 
+.top-controls { display: flex; align-items: center; gap: 4px; }
+
 .sound-toggle { color: var(--ink-soft); padding: 10px 0 10px 12px; }
+
+/* Two quiet words; the current one in full ink. Each is a 44px target. */
+.surface-toggle { display: flex; align-items: center; }
+.surface-toggle button { color: var(--ink-soft); min-height: 44px; min-width: 44px; padding: 0 6px; }
+.surface-toggle button[aria-pressed='true'] { color: var(--ink); }
+.surface-toggle .sep { color: var(--ink-soft); }
 .sound-toggle[aria-pressed='true'] { color: var(--ink); }
 
 .hint {

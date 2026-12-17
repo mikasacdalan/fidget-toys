@@ -24,7 +24,10 @@ Status: planned. Nothing built yet.
   - Spinner: one soft, rounded tri-lobe body in near-black soft-touch rubber (matte, with a faint sheen on the rounded edges). Each lobe has a flat disc face inside a thin groove ring, and the centre cap is a raised two-tier rubber button. No chrome, no gloss.
 - **Palette:** muted, with one soft accent per toy, such as sage, clay, oat or dusty blue.
 - **Backdrop:** warm off-white studio, slightly tinted per toy, with a soft contact shadow under the toy.
-- **Window light:** the toys sit on a table by a sunny window. Soft, warm leaf-and-branch dapple (with a faint window mullion) drifts and sways very slowly across the table and the toys, with no cycle faster than about 8 s. The table melts into the backdrop with no horizon. Still dapple with reduced motion or low quality.
+- **Window light:** the toys sit by a sunny window. Warm dappled sunlight through leaves (recognisable small leaf shapes with soft edges, small round sun spots between them, and a faint window mullion) drifts and sways very slowly across the surface and the toys, with no cycle faster than about 8 s. Slightly brighter on the near-black spinner so the dapple still reads there. Still dapple with reduced motion or low quality.
+- **Surfaces:** two, with a quiet "table · fur" switch in the top bar next to the sound toggle (a group named "Surface", 44px targets). The choice is remembered. Default: table.
+  - Table: matte white plaster or stone with fine grain and tiny pits that the window light rakes across. It recedes into a soft, out-of-focus warm-grey wall with no horizon line. Per-toy tints only whisper through a neutral warm white.
+  - Fur: a soft white faux-fur rug with long, slightly matted pile and darker roots. It catches the same dapple. The pile is pressed short under the toy, with a little ruff and a soft contact shadow around it, so the toy looks nestled. It sways very slightly with the light (still with reduced motion). The rug is only as large as the camera sees. Fewer layers on small screens; under low quality the rug is replaced by the table.
 - **UI:** as little as possible. Thin icons, small type, good contrast.
 - **Name:** a one-word lowercase working name for now (for example "still", "fidget" or "squish"). Decide the final name later.
 - **Copy:** calm and plain, for example "press, pull, pop." No exclamation marks.
@@ -33,7 +36,7 @@ Status: planned. Nothing built yet.
 
 - One toy fills the screen, centred.
 - A small, quiet dock at the bottom holds three toy icons for switching.
-- The sound toggle sits in a corner.
+- The surface switch and the sound toggle sit in the top corner.
 - Switching toys is a short, soft transition.
 
 ## Toys

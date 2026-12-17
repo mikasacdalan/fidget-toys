@@ -11,11 +11,13 @@ import { Hint } from './ui/Hint'
 import { ResetButton } from './ui/ResetButton'
 import { Rpm } from './ui/Rpm'
 import { SoundToggle } from './ui/SoundToggle'
+import { SurfaceToggle } from './ui/SurfaceToggle'
 import { TextureSwatches } from './ui/TextureSwatches'
 
 export function App() {
   const toy = useApp((s) => s.toy)
   const soundOn = useApp((s) => s.soundOn)
+  const surface = useApp((s) => s.surface)
 
   useKeyboard()
 
@@ -30,14 +32,17 @@ export function App() {
 
   return (
     <div className="app">
-      <Stage toy={toy}>
+      <Stage toy={toy} surface={surface}>
         <ToyMount key={toy}>
           <ToyView toy={toy} />
         </ToyMount>
       </Stage>
       <header className="top">
         <span className="wordmark">still</span>
-        <SoundToggle />
+        <div className="top-controls">
+          <SurfaceToggle />
+          <SoundToggle />
+        </div>
       </header>
       <Hint />
       {toy === 'spinner' && <Rpm />}

@@ -24,6 +24,7 @@ describe('App', () => {
     render(<App />)
     expect(screen.getByText('still')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sound' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Surface' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Toys' })).toBeInTheDocument()
   })
 

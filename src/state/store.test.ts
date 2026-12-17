@@ -11,8 +11,9 @@ describe('app store', () => {
     useApp.setState(useApp.getInitialState())
   })
 
-  it('starts on slime, sound off, glossy, no hints seen', () => {
+  it('starts on slime, sound off, glossy, table, no hints seen', () => {
     const s = useApp.getState()
+    expect(s.surface).toBe('table')
     expect(s.toy).toBe('slime')
     expect(s.soundOn).toBe(false)
     expect(s.slimeTexture).toBe('glossy')
@@ -26,15 +27,21 @@ describe('app store', () => {
     expect(saved()).toMatchObject({ toy: 'spinner', soundOn: true, slimeTexture: 'crunchy' })
   })
 
+  it('persists the surface', () => {
+    useApp.getState().setSurface('fur')
+    expect(useApp.getState().surface).toBe('fur')
+    expect(saved().surface).toBe('fur')
+  })
+
   it('marks a hint seen once and keeps it', () => {
     useApp.getState().markHintSeen('popit')
     expect(useApp.getState().hintsSeen.popit).toBe(true)
     expect(saved().hintsSeen.popit).toBe(true)
   })
 
-  it('persists only toy, sound, texture and hints (no pop-it state)', () => {
+  it('persists only toy, sound, texture, surface and hints (no pop-it state)', () => {
     useApp.getState().setToy('popit')
-    expect(Object.keys(saved()).sort()).toEqual(['hintsSeen', 'slimeTexture', 'soundOn', 'toy'])
+    expect(Object.keys(saved()).sort()).toEqual(['hintsSeen', 'slimeTexture', 'soundOn', 'surface', 'toy'])
   })
 
   describe('rehydration', () => {
@@ -51,6 +58,7 @@ describe('app store', () => {
             toy: 'spinner',
             soundOn: true,
             slimeTexture: 'butter',
+            surface: 'fur',
             hintsSeen: { slime: false, popit: true, spinner: false },
           },
           version: 1,
@@ -61,6 +69,7 @@ describe('app store', () => {
       expect(s.toy).toBe('spinner')
       expect(s.soundOn).toBe(true)
       expect(s.slimeTexture).toBe('butter')
+      expect(s.surface).toBe('fur')
       expect(s.hintsSeen.popit).toBe(true)
     })
 
@@ -68,7 +77,7 @@ describe('app store', () => {
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
-          state: { toy: 'yo-yo', slimeTexture: 'glitter', soundOn: 'yes', hintsSeen: { popit: true } },
+          state: { toy: 'yo-yo', slimeTexture: 'glitter', soundOn: 'yes', surface: 'carpet', hintsSeen: { popit: true } },
           version: 1,
         }),
       )
@@ -77,6 +86,7 @@ describe('app store', () => {
       expect(s.toy).toBe('slime')
       expect(s.slimeTexture).toBe('glossy')
       expect(s.soundOn).toBe(false)
+      expect(s.surface).toBe('table')
       expect(s.hintsSeen).toEqual({ slime: false, popit: true, spinner: false })
     })
   })
