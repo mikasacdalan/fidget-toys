@@ -19,7 +19,7 @@ export type SlimeParams = {
   stiffness: number
   /** Spring damping: lower jiggles more. */
   damping: number
-  /** How deep a held press sinks, in local units. */
+  /** How deep a held press sinks, in world units. */
   maxDepth: number
   /** Furthest a drag stretches, in world units. */
   stretchLimit: number
@@ -41,7 +41,7 @@ export const SLIME: Record<SlimeTexture, SlimeParams> = {
     ior: 1.38,
     stiffness: 60,
     damping: 5,
-    maxDepth: 0.5,
+    maxDepth: 0.25,
     stretchLimit: 1.1,
     radius: 0.55,
     crunch: 0,
@@ -57,7 +57,7 @@ export const SLIME: Record<SlimeTexture, SlimeParams> = {
     ior: 1.4,
     stiffness: 35,
     damping: 9,
-    maxDepth: 0.55,
+    maxDepth: 0.28,
     stretchLimit: 0.5,
     radius: 0.7,
     crunch: 0,
@@ -73,7 +73,7 @@ export const SLIME: Record<SlimeTexture, SlimeParams> = {
     ior: 1.4,
     stiffness: 90,
     damping: 12,
-    maxDepth: 0.35,
+    maxDepth: 0.18,
     stretchLimit: 0.35,
     radius: 0.5,
     crunch: 1,

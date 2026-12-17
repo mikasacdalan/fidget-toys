@@ -66,7 +66,11 @@ export function Slime() {
   const invalidate = useThree((s) => s.invalidate)
   const mesh = useRef<THREE.Mesh>(null)
 
-  const uniforms = useMemo(createSlimeUniforms, [])
+  const uniforms = useMemo(() => {
+    const u = createSlimeUniforms()
+    u.uScale.value.set(1, SQUASH, 1)
+    return u
+  }, [])
   const material = useMemo(() => createSlimeMaterial(uniforms, SLIME[useApp.getState().slimeTexture]), [uniforms])
   useEffect(() => () => material.dispose(), [material])
 
@@ -190,7 +194,9 @@ export function Slime() {
 
     const m = morph.current
     if (m.t < 1) {
-      m.t = reduced ? 1 : Math.min(1, m.t + dt / MORPH_S)
+      // Clamp: in demand mode the first frame after idle carries the whole idle gap.
+      const step = Math.min(dt, 0.1)
+      m.t = reduced ? 1 : Math.min(1, m.t + step / MORPH_S)
       const k = m.t * m.t * (3 - 2 * m.t)
       material.color.copy(m.from.color).lerp(m.to.color, k)
       material.roughness = THREE.MathUtils.lerp(m.from.roughness, m.to.roughness, k)
