@@ -99,7 +99,7 @@ export function Spinner() {
     const t = Math.min(dt, 0.1)
     omega.current = stepSpin(omega.current, t)
     group.current.rotation.y += omega.current * t
-    if (trail.current) trail.current.opacity = Math.min(Math.abs(omega.current) / 40, 1) * 0.22
+    if (trail.current) trail.current.opacity = Math.min(Math.abs(omega.current) / 40, 1) * 0.08
     publishRpm(omega.current)
     updateSpinLoop(omega.current)
     state.invalidate()
@@ -110,13 +110,13 @@ export function Spinner() {
       <group ref={group} position={[0, HEIGHT / 2, 0]}>
         <mesh>
           <cylinderGeometry args={[0.5, 0.5, HEIGHT, 48]} />
-          <meshPhysicalMaterial color="#9fb3c8" metalness={0.85} roughness={0.32} clearcoat={0.3} clearcoatRoughness={0.4} />
+          <meshPhysicalMaterial color="#a9bccf" metalness={0.5} roughness={0.38} clearcoat={0.3} clearcoatRoughness={0.4} />
         </mesh>
         {LOBE_ANGLES.map((a) => (
           <group key={a} position={[Math.cos(a) * LOBE_DIST, 0, -Math.sin(a) * LOBE_DIST]}>
             <mesh>
               <cylinderGeometry args={[0.55, 0.55, HEIGHT, 48]} />
-              <meshPhysicalMaterial color="#9fb3c8" metalness={0.85} roughness={0.32} clearcoat={0.3} clearcoatRoughness={0.4} />
+              <meshPhysicalMaterial color="#a9bccf" metalness={0.5} roughness={0.38} clearcoat={0.3} clearcoatRoughness={0.4} />
             </mesh>
             <mesh>
               <cylinderGeometry args={[0.3, 0.3, HEIGHT + 0.02, 40]} />
@@ -133,7 +133,7 @@ export function Spinner() {
             position={[(Math.cos(a) * LOBE_DIST) / 2, 0, (-Math.sin(a) * LOBE_DIST) / 2]}
             rotation={[0, a, 0]}
           >
-            <meshPhysicalMaterial color="#9fb3c8" metalness={0.85} roughness={0.32} clearcoat={0.3} clearcoatRoughness={0.4} />
+            <meshPhysicalMaterial color="#a9bccf" metalness={0.5} roughness={0.38} clearcoat={0.3} clearcoatRoughness={0.4} />
           </RoundedBox>
         ))}
         <mesh position={[0, 0.03, 0]}>

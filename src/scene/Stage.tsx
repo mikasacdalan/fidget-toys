@@ -10,8 +10,8 @@ import { useLive } from '../state/live'
 
 const FOV = 35
 const ELEVATION = THREE.MathUtils.degToRad(50)
-const FIT_W = 4.2
-const FIT_H = 3.6
+const FIT_W = 5.0
+const FIT_H = 5.0
 const LOOK_AT = new THREE.Vector3(0, 0.3, 0)
 
 function CameraRig() {
