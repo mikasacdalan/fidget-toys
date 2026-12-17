@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { SOUND_NAMES } from '../audio/soundNames'
 import { dampingRatio, SLIME, SLIME_TEXTURES } from './slimeTextures'
@@ -19,9 +20,9 @@ describe('slime textures', () => {
     expect(SLIME.butter.crunch).toBe(0)
   })
 
-  it('only crunchy makes sound while dragging', () => {
+  it('glossy clicks and crunchy crackles while dragging, butter stays quiet', () => {
+    expect(SLIME.glossy.sounds.drag.length).toBeGreaterThan(0)
     expect(SLIME.crunchy.sounds.drag.length).toBeGreaterThan(0)
-    expect(SLIME.glossy.sounds.drag).toEqual([])
     expect(SLIME.butter.sounds.drag).toEqual([])
   })
 
@@ -29,18 +30,24 @@ describe('slime textures', () => {
     for (const t of SLIME_TEXTURES) {
       expect(SLIME[t].sounds.press.length).toBeGreaterThan(0)
       for (const kind of ['press', 'release', 'drag'] as const) {
-        for (const s of SLIME[t].sounds[kind]) expect(SOUND_NAMES).toContain(s)
+        for (const s of SLIME[t].sounds[kind]) {
+          expect(SOUND_NAMES).toContain(s)
+          expect(existsSync(`public/sounds/${s}.wav`)).toBe(true)
+        }
       }
     }
   })
 
-  it('glossy is see-through, crunchy partly, butter opaque', () => {
-    expect(SLIME.glossy.transmission).toBeGreaterThan(SLIME.crunchy.transmission)
-    expect(SLIME.crunchy.transmission).toBeGreaterThan(0)
-    expect(SLIME.butter.transmission).toBe(0)
+  it('all are opaque; glossy is the shiniest and the only one that keeps an impression', () => {
     for (const t of SLIME_TEXTURES) {
-      expect(SLIME[t].ior).toBeGreaterThanOrEqual(1)
-      expect(SLIME[t].thickness).toBeGreaterThanOrEqual(0)
+      expect(SLIME[t]).not.toHaveProperty('transmission')
+      expect(SLIME[t].clearcoatRoughness).toBeGreaterThanOrEqual(0)
     }
+    expect(SLIME.glossy.clearcoat).toBe(1)
+    expect(SLIME.glossy.roughness).toBeLessThan(SLIME.crunchy.roughness)
+    expect(SLIME.crunchy.roughness).toBeLessThan(SLIME.butter.roughness)
+    expect(SLIME.glossy.linger).toBeGreaterThan(0)
+    expect(SLIME.butter.linger).toBe(0)
+    expect(SLIME.crunchy.linger).toBe(0)
   })
 })

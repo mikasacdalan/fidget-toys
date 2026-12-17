@@ -158,55 +158,133 @@ def spin_loop():
     return finish(out, fade=False)
 
 
-def squish_glossy(seed, start_hz):
-    """Wet jelly: a resonant squelch that slides down, with a few tiny bubbles."""
-    rng = random.Random(seed)
-    length = 0.36
-    n = samples(length)
-    squelch = bandpass(noise(length, rng), lambda t: 480 + (start_hz - 480) * math.exp(-t / 0.08), 5)
-    body = bandpass(noise(length, rng), 240, 1.6)
-    shape = env(n, 0.018, 0.09)
-    parts = [(0, 1.0, mul(squelch, shape)), (0, 0.6, mul(body, shape))]
-    for _ in range(rng.randint(3, 5)):
-        f = rng.uniform(650, 1000)
-        parts.append((rng.uniform(0.02, 0.22), rng.uniform(0.15, 0.3),
-                      swept_tone(0.04, f, f * 1.7, 0.01, 0.001, 0.008)))
-    return finish(mix(length, *parts))
+def bubble(rng, f=None, decay=None):
+    """One tiny trapped air bubble popping: a resonant blip of a few milliseconds whose pitch
+    rises as it bursts, over a faint broadband tick."""
+    f = f or math.exp(rng.uniform(math.log(1500), math.log(5000)))
+    decay = decay or rng.uniform(0.001, 0.006)
+    n = samples(decay * 6 + 0.001)
+    out, ph = [0.0] * n, rng.uniform(0, TAU)
+    a = max(1, samples(0.0002))
+    for i in range(n):
+        t = i / SR
+        ph += TAU * f * (1 + 0.25 * (1 - math.exp(-t / 0.002))) / SR
+        e = i / a if i < a else math.exp(-(i - a) / (decay * SR))
+        out[i] = math.sin(ph) * e
+    tick = mul(highpass(noise(0.0006, rng), 2000), env(samples(0.0006), 0.0001, 0.00015))
+    return [v + (0.35 * tick[i] if i < len(tick) else 0) for i, v in enumerate(out)]
 
 
-def squish_butter(seed, centre):
-    """Thick and matte: a muffled, slow press with no wet detail."""
+def bubbles(rng, start, span, count, gain=1.0, fade=0.12):
+    """A cluster of bubbles with irregular, bunched-up timing and varied pitch and level."""
+    parts, t = [], start
+    for _ in range(count):
+        t += rng.expovariate(count / span) * rng.choice([0.3, 0.6, 1, 1, 1.8])
+        if t > start + span:
+            break
+        level = gain * rng.uniform(0.25, 1.0) * math.exp(-(t - start) / fade)
+        parts.append((t, level, bubble(rng)))
+    return parts
+
+
+def wet(rng, sec, cutoff, attack, decay):
+    """Soft wet body: low-passed noise under an envelope."""
+    return mul(lowpass(lowpass(noise(sec, rng), cutoff), cutoff), env(samples(sec), attack, decay))
+
+
+def squish_glossy(seed, smack_hz):
+    """Thumbs sinking into glossy slime: a soft wet smack, a short suction squelch, then the
+    sticky clicks of air bubbles squeezed out."""
     rng = random.Random(seed)
     length = 0.42
     n = samples(length)
-    press = bandpass(lowpass(noise(length, rng), 650), centre, 1.3)
-    shape = env(n, 0.045, 0.11)
-    low = swept_tone(length, 110, 80, 0.05, 0.03, 0.12)
-    return finish(mix(length, (0, 1.0, mul(press, shape)), (0, 0.25, low)))
+    smack = wet(rng, 0.12, 900, 0.002, 0.022)
+    thump = swept_tone(0.12, smack_hz * 1.6, smack_hz, 0.01, 0.002, 0.03)
+    squelch = mul(bandpass(noise(0.2, rng), lambda t: 380 + 520 * math.exp(-t / 0.05), 4), env(samples(0.2), 0.01, 0.045))
+    parts = [(0, 0.9, smack), (0, 0.45, thump), (0.01, 0.5, squelch)]
+    parts += bubbles(rng, 0.02, 0.3, rng.randint(10, 15), 0.55, 0.15)
+    return finish(lowpass(mix(length, *parts), 7500))
+
+
+def release_glossy():
+    """Lifting off glossy slime: the surface peels away with a soft suction pull and a
+    little wet 'tck' as it lets go."""
+    rng = random.Random(33)
+    length = 0.36
+    pull_n = samples(0.14)
+    pull = mul(bandpass(noise(0.14, rng), lambda t: 300 + 700 * (t / 0.14) ** 1.5, 5),
+               [math.sin(math.pi * i / pull_n) ** 2 for i in range(pull_n)])
+    let_go = swept_tone(0.05, 900, 1600, 0.008, 0.0005, 0.006)
+    smack = wet(rng, 0.08, 1100, 0.001, 0.012)
+    parts = [(0, 0.8, pull), (0.125, 0.6, let_go), (0.125, 0.6, smack)]
+    parts += bubbles(rng, 0.13, 0.18, 6, 0.4, 0.08)
+    return finish(lowpass(mix(length, *parts), 7500))
+
+
+def click_glossy(seed):
+    """Kneading glossy slime: a short, irregular burst of sticky bubble clicks over a faint wet
+    shuffle. Played over and over while dragging, faster when the drag is faster."""
+    rng = random.Random(seed)
+    length = 0.24
+    shuffle = mul(bandpass(noise(0.2, rng), 650, 1.2), env(samples(0.2), 0.01, 0.05))
+    parts = [(0, 0.2, shuffle)]
+    parts += bubbles(rng, 0.0, 0.18, rng.randint(6, 10), 1.0, 0.1)
+    return finish(lowpass(mix(length, *parts), 7500))
+
+
+def squish_butter(seed, centre):
+    """Butter slime: dense, soft and matte. A gentle, airy press with a muffled low body and
+    no clicks."""
+    rng = random.Random(seed)
+    length = 0.48
+    n = samples(length)
+    air = mul(bandpass(lowpass(noise(length, rng), 900), centre, 0.9), env(n, 0.05, 0.11))
+    body = mul(lowpass(lowpass(noise(length, rng), 260), 260), env(n, 0.03, 0.1))
+    low = swept_tone(length, 120, 85, 0.06, 0.03, 0.1)
+    return finish(mix(length, (0, 1.0, air), (0, 0.7, body), (0, 0.18, low)))
+
+
+def release_butter():
+    """Lifting off butter slime: a faint, muffled tacky peel."""
+    rng = random.Random(43)
+    length = 0.26
+    peel_n = samples(0.12)
+    peel = mul(bandpass(lowpass(noise(0.12, rng), 1400), lambda t: 350 + 500 * t / 0.12, 2),
+               [math.sin(math.pi * i / peel_n) ** 2 for i in range(peel_n)])
+    parts = [(0, 1.0, peel)]
+    for k in range(3):
+        tack = mul(lowpass(noise(0.01, rng), 1200), env(samples(0.01), 0.0005, 0.003))
+        parts.append((0.07 + 0.025 * k + rng.uniform(0, 0.01), rng.uniform(0.3, 0.5), tack))
+    return finish(lowpass(mix(length, *parts), 2500))
 
 
 def crunch(seed):
-    """Foam beads giving way: a short spray of tiny, softened clicks."""
+    """Foam beads giving way: a crisp, dense crackle of tiny clicks, softened at the top."""
     rng = random.Random(seed)
-    length = 0.18
+    length = 0.26
     parts = []
-    for _ in range(rng.randint(9, 15)):
-        dur = rng.uniform(0.0015, 0.004)
-        burst = lowpass(highpass(noise(dur, rng), 1500), 5500)
-        t = rng.uniform(0, 0.13)
-        parts.append((t, rng.uniform(0.35, 1.0) * math.exp(-t / 0.09),
-                      mul(burst, env(len(burst), 0.0003, dur / 3))))
-    grit = mul(bandpass(noise(length, rng), 2600, 1.5), env(samples(length), 0.003, 0.04))
-    return finish(mix(length, (0, 0.25, grit), *parts))
+    for _ in range(rng.randint(28, 40)):
+        dur = rng.uniform(0.0006, 0.0025)
+        burst = bandpass(noise(dur + 0.003, rng), rng.uniform(1800, 4500), 1.4)
+        t = rng.uniform(0, 0.22)
+        level = rng.uniform(0.25, 1.0) * (0.55 + 0.45 * math.sin(math.pi * t / 0.22))
+        parts.append((t, level, mul(burst, env(len(burst), 0.0002, dur / 2))))
+    grit = mul(bandpass(noise(length, rng), 2200, 1.2), [math.sin(math.pi * i / samples(length)) for i in range(samples(length))])
+    body = wet(rng, 0.2, 500, 0.01, 0.06)
+    return finish(lowpass(mix(length, (0, 0.12, grit), (0, 0.25, body), *parts), 7000))
 
 
 def poke():
-    """A soft fingertip tap into something yielding."""
+    """A soft, sticky fingertip tap: a padded tap, then the fingertip peeling off with two tiny
+    tacky clicks."""
     rng = random.Random(23)
-    length = 0.22
-    tap = swept_tone(length, 230, 150, 0.015, 0.002, 0.045)
-    give = mul(bandpass(noise(length, rng), 700, 2), env(samples(length), 0.004, 0.03))
-    return finish(mix(length, (0, 1.0, tap), (0, 0.35, give)))
+    length = 0.24
+    tap = swept_tone(length, 260, 150, 0.012, 0.002, 0.035)
+    pad = wet(rng, 0.08, 700, 0.002, 0.015)
+    parts = [(0, 1.0, tap), (0, 0.6, pad)]
+    parts.append((0.07, 0.3, bubble(rng, 1700, 0.003)))
+    parts.append((0.085, 0.2, bubble(rng, 2300, 0.002)))
+    return finish(lowpass(mix(length, *parts), 6000))
 
 
 SOUNDS = {
@@ -215,10 +293,15 @@ SOUNDS = {
     'pop-3': lambda: pop(282, 3),
     'flip': flip,
     # 'spin-loop' is a recording (see public/sounds/ATTRIBUTION.md); spin_loop() above is the old synth fallback.
-    'squish-glossy-1': lambda: squish_glossy(31, 1500),
-    'squish-glossy-2': lambda: squish_glossy(32, 1200),
-    'squish-butter-1': lambda: squish_butter(41, 230),
-    'squish-butter-2': lambda: squish_butter(42, 190),
+    'squish-glossy-1': lambda: squish_glossy(31, 140),
+    'squish-glossy-2': lambda: squish_glossy(32, 120),
+    'release-glossy': release_glossy,
+    'click-glossy-1': lambda: click_glossy(34),
+    'click-glossy-2': lambda: click_glossy(35),
+    'click-glossy-3': lambda: click_glossy(36),
+    'squish-butter-1': lambda: squish_butter(41, 420),
+    'squish-butter-2': lambda: squish_butter(42, 340),
+    'release-butter': release_butter,
     'crunch-1': lambda: crunch(51),
     'crunch-2': lambda: crunch(52),
     'crunch-3': lambda: crunch(53),

@@ -9,23 +9,21 @@ export type SlimeParams = {
   color: string
   roughness: number
   clearcoat: number
-  /** 0 = opaque, 1 = fully see-through jelly. */
-  transmission: number
-  /** How thick the see-through body reads, in world units (affects tint and refraction). */
-  thickness: number
-  /** Index of refraction: 1.33 is water, 1.5 is glass. */
-  ior: number
-  /** Spring stiffness: higher settles back faster. */
+  /** Roughness of the clear top coat: low gives crisp, glassy highlights. */
+  clearcoatRoughness: number
+  /** Spring stiffness for springing back after a press: higher settles faster. */
   stiffness: number
   /** Spring damping: lower jiggles more. */
   damping: number
-  /** How deep a held press sinks, in world units. */
+  /** How deep a held thumb sinks, in world units. */
   maxDepth: number
-  /** Furthest a drag stretches, in world units. */
+  /** Share of the dent that lingers after release and slowly fades (0 = none). */
+  linger: number
+  /** Furthest a drag stretches the slime before the thumbs slide through it, in world units. */
   stretchLimit: number
-  /** Size of the dent / pull area. */
-  radius: number
-  /** 0 = smooth, 1 = crunchy bumps. */
+  /** Half-width of a thumb dent, in world units (the dent is 1.5 times as long). */
+  thumb: number
+  /** 0 = smooth, 1 = foam-bead bumps. */
   crunch: number
   sounds: { press: SoundName[]; release: SoundName[]; drag: SoundName[] }
 }
@@ -33,49 +31,50 @@ export type SlimeParams = {
 export const SLIME: Record<SlimeTexture, SlimeParams> = {
   glossy: {
     label: 'Glossy',
-    color: '#b9cfd6',
-    roughness: 0.15,
+    color: '#adc6e8',
+    roughness: 0.2,
     clearcoat: 1,
-    transmission: 0.92,
-    thickness: 1.2,
-    ior: 1.38,
-    stiffness: 60,
-    damping: 5,
-    maxDepth: 0.25,
-    stretchLimit: 1.1,
-    radius: 0.55,
+    clearcoatRoughness: 0.04,
+    stiffness: 14,
+    damping: 6,
+    maxDepth: 0.42,
+    linger: 0.22,
+    stretchLimit: 0.55,
+    thumb: 0.24,
     crunch: 0,
-    sounds: { press: ['squish-glossy-1', 'squish-glossy-2'], release: ['squish-glossy-2'], drag: [] },
+    sounds: {
+      press: ['squish-glossy-1', 'squish-glossy-2'],
+      release: ['release-glossy'],
+      drag: ['click-glossy-1', 'click-glossy-2', 'click-glossy-3'],
+    },
   },
   butter: {
     label: 'Butter',
-    color: '#ead9b8',
-    roughness: 0.75,
+    color: '#f0dcbd',
+    roughness: 0.82,
     clearcoat: 0,
-    transmission: 0,
-    thickness: 0,
-    ior: 1.4,
-    stiffness: 35,
-    damping: 9,
-    maxDepth: 0.28,
-    stretchLimit: 0.5,
-    radius: 0.7,
+    clearcoatRoughness: 0.4,
+    stiffness: 10,
+    damping: 8,
+    maxDepth: 0.36,
+    linger: 0,
+    stretchLimit: 0.3,
+    thumb: 0.26,
     crunch: 0,
-    sounds: { press: ['squish-butter-1', 'squish-butter-2'], release: [], drag: [] },
+    sounds: { press: ['squish-butter-1', 'squish-butter-2'], release: ['release-butter'], drag: [] },
   },
   crunchy: {
     label: 'Crunchy',
-    color: '#d9c3b0',
-    roughness: 0.6,
-    clearcoat: 0.2,
-    transmission: 0.35,
-    thickness: 0.8,
-    ior: 1.4,
-    stiffness: 90,
+    color: '#f5b0c8',
+    roughness: 0.5,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.3,
+    stiffness: 40,
     damping: 12,
-    maxDepth: 0.18,
-    stretchLimit: 0.35,
-    radius: 0.5,
+    maxDepth: 0.26,
+    linger: 0,
+    stretchLimit: 0.2,
+    thumb: 0.23,
     crunch: 1,
     sounds: {
       press: ['crunch-1', 'crunch-2', 'crunch-3'],

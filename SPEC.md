@@ -16,9 +16,10 @@ Status: planned. Nothing built yet.
 
 - **Style:** realistic but calm. Real-looking materials, rounded forms and soft studio lighting with gentle reflections. Detail comes from the materials, not from busy decoration. (Reference: a realistic WebGL candy with see-through cellophane.)
 - **Materials:**
-  - Glossy slime: see-through jelly. Light bends through it and is tinted by its colour.
-  - Butter slime: opaque, soft and matte.
-  - Crunchy slime: half see-through, with a bumpy surface.
+  - Slime: a soft, puffy pillow (a rounded slab with slightly wavy edges), like handmade slime pillows.
+  - Glossy slime: opaque pastel blue and very glossy, with crisp highlights.
+  - Butter slime: opaque warm cream, soft and matte.
+  - Crunchy slime: pale pink, with clearly visible foam-bead bumps.
   - Pop-it: soft-touch silicone with a faint sheen.
   - Spinner: one soft, rounded tri-lobe body in near-black soft-touch rubber (matte, with a faint sheen on the rounded edges). Each lobe has a flat disc face inside a thin groove ring, and the centre cap is a raised two-tier rubber button. No chrome, no gloss.
 - **Palette:** muted, with one soft accent per toy, such as sage, clay, oat or dusty blue.
@@ -42,16 +43,16 @@ One toy with three textures, switched with three small swatches just above the d
 
 | Texture | Feel | Sound |
 |---|---|---|
-| Glossy | Stretchy, jiggly, slow to settle | Wet, sticky squish |
-| Butter | Spreads smoothly, soft and matte | Soft, muted squish |
-| Crunchy ("cracked butter") | Firmer, crackles under pressure | Crackle and crunch |
+| Glossy | Stretchy, springs back slowly, keeps a faint impression for a moment | Wet smack and suction, with sticky air-bubble clicks while kneading |
+| Butter | Spreads smoothly, soft and matte | Gentle, airy press and a faint tacky release, no clicks |
+| Crunchy ("cracked butter") | Firmer, crackles under pressure | Crisp foam-bead crackle, continuous while dragging |
 
 Interactions:
-- Press and hold: your finger sinks in.
-- Drag: stretches and pulls the slime.
-- Quick tap: pokes it.
+- Press and hold: two thumbs sink in side by side (no hands are drawn), leaving deep thumb-shaped wells with soft raised rims. With multi-touch, each finger is one thumb, up to two.
+- Drag: stretches the slime with the thumbs, then the thumbs slide through it.
+- Quick tap: a soft, sticky poke.
 
-Each texture changes how the slime deforms, how fast it settles back, and its sound. No folding or kneading simulation.
+Each texture changes how the slime deforms, how fast it settles back, and its sound. No folding simulation.
 
 ### Pop-it
 
@@ -97,7 +98,7 @@ The pop-it starts fresh every visit. A fresh sheet is part of the fun.
 ## Performance
 
 - Target 60fps on an iPhone from about 3 years ago and on mid-range Android.
-- Lower the pixel ratio and use simpler shading on weak GPUs. If the frame rate drops, glossy slime gives up its see-through effect and stays shiny.
+- Lower the pixel ratio and use simpler shading on weak GPUs. If the frame rate drops, the slime uses a lighter mesh.
 - Stop rendering when nothing is moving or the tab is hidden, to save battery. People may leave it open.
 
 ## Tech
