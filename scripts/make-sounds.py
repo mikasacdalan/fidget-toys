@@ -214,7 +214,7 @@ SOUNDS = {
     'pop-2': lambda: pop(222, 2),
     'pop-3': lambda: pop(282, 3),
     'flip': flip,
-    'spin-loop': spin_loop,
+    # 'spin-loop' is a recording (see public/sounds/ATTRIBUTION.md); spin_loop() above is the old synth fallback.
     'squish-glossy-1': lambda: squish_glossy(31, 1500),
     'squish-glossy-2': lambda: squish_glossy(32, 1200),
     'squish-butter-1': lambda: squish_butter(41, 230),
