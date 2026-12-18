@@ -451,54 +451,58 @@ export function PopIt() {
     lastPoint.current = [p.x, p.z]
   }
 
+  // The raised rim reaches RIM_H below the sheet, so the whole toy is lifted by that much to rest
+  // its rim on the floor rather than sink into it.
   return (
-    <group
-      ref={lift}
-      onPointerDown={(e) => {
-        pointerDown.current = true
-        recordPoint(e)
-      }}
-      onPointerMove={onMove}
-      onPointerLeave={(e) => {
-        // R3F sends a leave whenever the hit face changes, even inside the toy. Only a real
-        // exit (no part of the toy under the pointer any more) breaks the sweep.
-        const toy = lift.current
-        const stillOver = e.intersections.some((hit) => {
-          for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) if (o === toy) return true
-          return false
-        })
-        if (!stillOver) lastPoint.current = null
-      }}
-    >
-      <group position={[0, THICK / 2, 0]}>
-        <group ref={spin}>
-          <group ref={content} position={[0, -THICK / 2, 0]}>
-            <mesh geometry={SHEET} material={materials.sheet} raycast={SHEET_RAYCAST} castShadow receiveShadow />
-            <mesh geometry={RIM} material={material} raycast={NO_RAYCAST} castShadow receiveShadow />
-            {RIDGES.map(({ z, geo }) => (
-              <group key={z} position={[0, 0, z]}>
-                <mesh geometry={geo} material={material} position={[0, THICK, 0]} raycast={NO_RAYCAST} castShadow receiveShadow />
-                <mesh geometry={geo} material={material} raycast={NO_RAYCAST} castShadow receiveShadow />
-              </group>
-            ))}
-            {grid.popped.map((popped, i) => {
-              const [x, z] = bubblePosition(grid, i, SPACING)
-              return (
-                <Bubble
-                  key={`${grid.side}-${i}`}
-                  x={x}
-                  z={z}
-                  popped={popped}
-                  materials={materials.caps}
-                  resetDelay={resetDelays ? 40 + i * 16 : 0}
-                  onDown={(e) => {
-                    pointerDown.current = true
-                    recordPoint(e)
-                    doPop(i)
-                  }}
-                />
-              )
-            })}
+    <group position={[0, RIM_H, 0]}>
+      <group
+        ref={lift}
+        onPointerDown={(e) => {
+          pointerDown.current = true
+          recordPoint(e)
+        }}
+        onPointerMove={onMove}
+        onPointerLeave={(e) => {
+          // R3F sends a leave whenever the hit face changes, even inside the toy. Only a real
+          // exit (no part of the toy under the pointer any more) breaks the sweep.
+          const toy = lift.current
+          const stillOver = e.intersections.some((hit) => {
+            for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) if (o === toy) return true
+            return false
+          })
+          if (!stillOver) lastPoint.current = null
+        }}
+      >
+        <group position={[0, THICK / 2, 0]}>
+          <group ref={spin}>
+            <group ref={content} position={[0, -THICK / 2, 0]}>
+              <mesh geometry={SHEET} material={materials.sheet} raycast={SHEET_RAYCAST} castShadow receiveShadow />
+              <mesh geometry={RIM} material={material} raycast={NO_RAYCAST} castShadow receiveShadow />
+              {RIDGES.map(({ z, geo }) => (
+                <group key={z} position={[0, 0, z]}>
+                  <mesh geometry={geo} material={material} position={[0, THICK, 0]} raycast={NO_RAYCAST} castShadow receiveShadow />
+                  <mesh geometry={geo} material={material} raycast={NO_RAYCAST} castShadow receiveShadow />
+                </group>
+              ))}
+              {grid.popped.map((popped, i) => {
+                const [x, z] = bubblePosition(grid, i, SPACING)
+                return (
+                  <Bubble
+                    key={`${grid.side}-${i}`}
+                    x={x}
+                    z={z}
+                    popped={popped}
+                    materials={materials.caps}
+                    resetDelay={resetDelays ? 40 + i * 16 : 0}
+                    onDown={(e) => {
+                      pointerDown.current = true
+                      recordPoint(e)
+                      doPop(i)
+                    }}
+                  />
+                )
+              })}
+            </group>
           </group>
         </group>
       </group>

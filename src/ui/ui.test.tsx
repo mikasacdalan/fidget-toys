@@ -6,7 +6,6 @@ import { Dock } from './Dock'
 import { Hint } from './Hint'
 import { ResetButton } from './ResetButton'
 import { SoundToggle } from './SoundToggle'
-import { SurfaceToggle } from './SurfaceToggle'
 import { TextureSwatches } from './TextureSwatches'
 
 beforeEach(() => {
@@ -48,23 +47,6 @@ describe('SoundToggle', () => {
     expect(useApp.getState().soundOn).toBe(true)
     expect(screen.getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Sound' })).toHaveTextContent('sound on')
-  })
-})
-
-describe('SurfaceToggle', () => {
-  it('starts on fur, switches to table and back, and blurs after a pointer click', () => {
-    render(<SurfaceToggle />)
-    const group = within(screen.getByRole('group', { name: 'Surface' }))
-    expect(group.getByRole('button', { name: 'fur' })).toHaveAttribute('aria-pressed', 'true')
-    expect(group.getByRole('button', { name: 'table' })).toHaveAttribute('aria-pressed', 'false')
-    const table = group.getByRole('button', { name: 'table' })
-    table.focus()
-    fireEvent.click(table, { detail: 1 })
-    expect(useApp.getState().surface).toBe('table')
-    expect(table).toHaveAttribute('aria-pressed', 'true')
-    expect(table).not.toBe(document.activeElement)
-    fireEvent.click(group.getByRole('button', { name: 'fur' }))
-    expect(useApp.getState().surface).toBe('fur')
   })
 })
 

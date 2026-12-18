@@ -24,9 +24,10 @@ Status: planned. Nothing built yet.
   - Spinner: one soft, rounded tri-lobe body in near-black soft-touch rubber (matte, with a faint sheen on the rounded edges). Each lobe has a flat disc face inside a thin groove ring, and the centre cap is a raised two-tier rubber button. No chrome, no gloss.
 - **Palette:** muted, with one soft accent per toy, such as sage, clay, oat or dusty blue.
 - **Backdrop:** warm off-white studio, slightly tinted per toy, with a soft contact shadow under the toy.
-- **Surfaces:** two, with a quiet "table · fur" switch in the top bar next to the sound toggle (a group named "Surface", 44px targets). The choice is remembered. Default: fur.
-  - Fur (default): a long, fluffy, shaggy faux-sheepskin rug in warm white. Fibres clump into soft, wavy, tapered locks that lie over in big gentle swirls, with darker roots, lighter wispy tips and a soft cool sheen. Under each toy the pile is pressed flat and parted outward, with a soft ruff round it, so the toy sinks in a little (fibres in front overlap its base). The rug is still: it is drawn once into a texture behind the toys and only redrawn when the toy, surface, screen size or quality changes. Under low quality it is drawn at a lower resolution with fewer layers.
-  - Table: a matte, light warm-white surface with very fine grain and a soft falloff of light toward the edges and the back. Drawn once the same way.
+- **Surface:** one, a fur rug. There is no surface switch.
+  - A long, fluffy, shaggy faux-sheepskin rug in warm white. Fibres clump into soft, wavy, tapered locks that lie over in big gentle swirls, with darker roots, lighter wispy tips and a soft cool sheen. Under each toy the pile is pressed flat and parted outward, with a soft ruff round it.
+  - Every toy rests on top of the pile, like a real object set down on a rug: it sits a touch above the pressed fibres so its base edge stays in view, with a soft contact shadow and a darker band of contact occlusion in the fur where the base meets it. No fibres are drawn over the toy.
+  - The rug is still: it is drawn once into a texture behind the toys and only redrawn when the toy, screen size or quality changes. Under low quality it is drawn at a lower resolution with fewer layers.
   - Per-toy tints only whisper through a neutral warm white.
 - **UI:** as little as possible. Thin icons, small type, good contrast.
 - **Name:** a one-word lowercase working name for now (for example "still", "fidget" or "squish"). Decide the final name later.
@@ -36,7 +37,7 @@ Status: planned. Nothing built yet.
 
 - One toy fills the screen, centred.
 - A small, quiet dock at the bottom holds three toy icons for switching.
-- The surface switch and the sound toggle sit in the top corner.
+- The sound toggle sits in the top corner.
 - Switching toys is a short, soft transition.
 
 ## Toys
@@ -90,7 +91,6 @@ Stored in localStorage:
 - The last toy used.
 - Sound on or off.
 - Slime texture.
-- Surface (table or fur).
 
 The pop-it starts fresh every visit. A fresh sheet is part of the fun.
 

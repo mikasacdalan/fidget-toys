@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 
 /*
-  What the toys sit on: a faux-sheepskin rug or a plain table. Neither moves and the camera is
-  fixed, so each is drawn once into a texture (see Backdrop.tsx) rather than every frame. That is
-  why these shaders can afford to be heavy: they run once per bake, not once per frame.
-  Both output linear colour; the sRGB render target encodes it.
+  What the toys sit on: a faux-sheepskin rug. It does not move and the camera is fixed, so it is
+  drawn once into a texture (see Backdrop.tsx) rather than every frame. That is why this shader
+  can afford to be heavy: it runs once per bake, not once per frame. It outputs linear colour;
+  the sRGB render target encodes it.
 */
 
 const NOISE = /* glsl */ `
@@ -24,37 +24,6 @@ float snoise(vec2 p) {
   vec2 f = fract(p);
   vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + 1.0), u.x), u.y);
-}
-`
-
-const FLOOR_VERT = /* glsl */ `
-varying vec3 vWorld;
-void main() {
-  vec4 world = modelMatrix * vec4(position, 1.0);
-  vWorld = world.xyz;
-  gl_Position = projectionMatrix * viewMatrix * world;
-}
-`
-
-/*
-  The table: matte, light warm white with a whisper of fine grain. Light pools softly round the
-  toy and falls off toward the edges and the back, so it reads as a surface under a soft lamp
-  rather than an empty backdrop.
-*/
-const TABLE_FRAG = /* glsl */ `
-${NOISE}
-uniform vec3 uBase;
-varying vec3 vWorld;
-void main() {
-  vec2 p = vWorld.xz;
-  float px = length(fwidth(p));
-  float fine = 1.0 - smoothstep(0.004, 0.02, px);
-  float grain = (snoise(p * 2.2) - 0.5) * 0.025 + (snoise(p * 9.0) - 0.5) * 0.012 + (hash12(floor(p * 260.0)) - 0.5) * 0.02 * fine;
-  // A soft pool of light a little behind the toy, falling off toward the edges and the far side.
-  float pool = exp(-dot(p - vec2(-0.3, -0.6), p - vec2(-0.3, -0.6)) / 14.0);
-  float back = smoothstep(-1.5, -7.0, p.y);
-  vec3 col = uBase * (0.86 + 0.16 * pool) * (1.0 - 0.1 * back) * (1.0 + grain);
-  gl_FragColor = vec4(col, 1.0);
 }
 `
 
@@ -79,8 +48,9 @@ void main() {
   longest tips). Fibres clump into locks: each lock grows from a root on a jittered grid (two grids,
   for density), lies over along the rug's flow (big, gentle swirls) with a little wave, and tapers
   to a wispy point. Roots are dark (self shadow), tips light, with a soft cool sheen along the locks.
-  Under the toy the pile is pressed flat and combed outward, with a ruff round it.
-  Shells blend with soft coverage, root first, so the edges stay soft without MSAA.
+  Under the toy the pile is pressed flat and combed outward, with a ruff round it, and the fur
+  darkens softly where the toy's base meets it (contact occlusion), so the toy reads as resting on
+  top of the pile. Shells blend with soft coverage, root first, so the edges stay soft without MSAA.
 */
 const FUR_FRAG = /* glsl */ `
 ${NOISE}
@@ -88,6 +58,7 @@ uniform vec3 uBase;
 uniform vec3 uSheen;
 uniform vec3 uLightDir;
 uniform float uFoot;
+uniform float uAO;
 uniform float uLen;
 uniform float uLean;
 uniform float uLockR;
@@ -197,10 +168,13 @@ void main() {
   vec3 H = normalize(L + V);
   float th = dot(T, H);
   float sheen = pow(sqrt(max(1.0 - th * th, 0.0)), 48.0) * 0.22 * t;
-  // Soft contact shade round the toy's foot, deepest at the roots.
-  float rc = (r - uFoot) / 0.32;
-  float contact = 1.0 - 0.22 * exp(-rc * rc) * (1.0 - 0.6 * t);
-  contact *= mix(0.86, 1.0, smoothstep(uFoot - 0.5, uFoot, r));
+  // Contact occlusion round the toy's foot: a tight dark band hugging the base edge (deepest at the
+  // roots), fading out over a wider soft halo, and the pressed pile under the toy in its shade.
+  float rc = max(r - uFoot, 0.0);
+  float tight = exp(-(rc * rc) / 0.012);
+  float halo = exp(-(rc * rc) / 0.16);
+  float contact = 1.0 - uAO * (0.62 * tight + 0.38 * halo) * (1.0 - 0.55 * t);
+  contact *= mix(1.0 - 0.6 * uAO, 1.0, smoothstep(uFoot - 0.4, uFoot, r));
   // Gentle broad variation, so the rug is not one flat value, and soft grooves between groups of
   // locks running along the flow (the fluffy, parted look of a sheepskin).
   float broad = 0.96 + 0.08 * snoise(p * 0.5 + 2.0);
@@ -216,20 +190,10 @@ void main() {
   }
   // The far rug softens a touch, like a shallow depth of field.
   col = mix(col, uBase * 0.88, far * 0.5);
-  // No discard: an empty fragment just blends to nothing. Keeping discard out of the shader lets the
-  // GPU reject fragments outside the toy's stencil early in the overlay pass.
+  // No discard: an empty fragment just blends to nothing.
   gl_FragColor = vec4(col, cov < 0.004 ? 0.0 : cov);
 }
 `
-
-export function createTableMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: { uBase: { value: new THREE.Color() } },
-    vertexShader: FLOOR_VERT,
-    fragmentShader: TABLE_FRAG,
-    toneMapped: false,
-  })
-}
 
 export type FurUniforms = {
   uBase: { value: THREE.Color }
@@ -237,6 +201,8 @@ export type FurUniforms = {
   uLightDir: { value: THREE.Vector3 }
   uCount: { value: number }
   uFoot: { value: number }
+  /** Strength of the contact occlusion round the toy's foot, 0..1. */
+  uAO: { value: number }
   uLen: { value: number }
   uLean: { value: number }
   uLockR: { value: number }
@@ -250,6 +216,7 @@ export function createFurUniforms(): FurUniforms {
     uLightDir: { value: new THREE.Vector3(-1.5, 7, -2).normalize() },
     uCount: { value: 1 },
     uFoot: { value: 1.8 },
+    uAO: { value: 0.3 },
     uLen: { value: 0.2 },
     uLean: { value: 0.7 },
     uLockR: { value: 0.11 },
@@ -257,36 +224,20 @@ export function createFurUniforms(): FurUniforms {
   }
 }
 
-/** One fur material per pass: the plain rug, and the overlay pass that keeps only fibres in front of the toy's foot. */
-export function createFurMaterial(uniforms: FurUniforms, overlay = false): THREE.ShaderMaterial {
-  const m = new THREE.ShaderMaterial({
+export function createFurMaterial(uniforms: FurUniforms): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
     uniforms,
     vertexShader: FUR_VERT,
     fragmentShader: FUR_FRAG,
     transparent: true,
     depthWrite: false,
-    depthTest: overlay,
+    depthTest: false,
     toneMapped: false,
   })
-  if (overlay) {
-    m.stencilWrite = true
-    m.stencilRef = 1
-    m.stencilFunc = THREE.EqualStencilFunc
-    m.stencilFail = THREE.KeepStencilOp
-    m.stencilZFail = THREE.KeepStencilOp
-    m.stencilZPass = THREE.KeepStencilOp
-  }
-  return m
 }
 
-/** Neutral warm whites the per-toy tints are blended toward. */
-const TABLE_WHITE = new THREE.Color('#f3f0ea')
+/** Neutral warm white the per-toy tints are blended toward. */
 const FUR_WHITE = new THREE.Color('#f4f0e8')
-
-/** Table colour for a toy tint: mostly warm white, a whisper of the tint. */
-export function tableColor(tint: string, out: THREE.Color): THREE.Color {
-  return out.set(tint).lerp(TABLE_WHITE, 0.6)
-}
 
 /** Fur colour for a toy tint: a warm cream white with a whisper of the tint. */
 export function furColor(tint: string, out: THREE.Color): THREE.Color {

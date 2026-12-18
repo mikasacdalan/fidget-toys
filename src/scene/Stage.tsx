@@ -7,7 +7,6 @@ import { pickDpr } from '../lib/quality'
 import { createFrameStats, recordFrame } from '../lib/frameWatch'
 import type { Toy } from '../lib/toys'
 import { useLive } from '../state/live'
-import type { Surface } from '../state/store'
 import { Backdrop } from './Backdrop'
 
 const FOV = 35
@@ -46,13 +45,14 @@ function QualityWatch({ onDecline }: { onDecline: () => void }) {
 
 /** Height of the pressed pile under a toy on the fur rug, where its contact shadow lies. */
 const FUR_CONTACT_Y = 0.025
+/** Toys rest on the pressed pile, a touch above the rug's roots, so their base edge stays in view. */
+const REST_Y = 0.03
 
-export function Stage({ toy, surface, children }: { toy: Toy; surface: Surface; children: ReactNode }) {
+export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
   const [dpr, setDpr] = useState(() =>
     pickDpr({ devicePixelRatio: window.devicePixelRatio, hardwareConcurrency: navigator.hardwareConcurrency }),
   )
   const setLowQuality = useLive((s) => s.setLowQuality)
-  const onFur = surface === 'fur'
   return (
     <Canvas
       className="stage"
@@ -69,8 +69,8 @@ export function Stage({ toy, surface, children }: { toy: Toy; surface: Surface; 
         }}
       />
       <CameraRig />
-      {/* The rug or table, baked once into the scene background (see-through materials sample it). */}
-      <Backdrop toy={toy} surface={surface} />
+      {/* The rug, baked once into the scene background (see-through materials sample it). */}
+      <Backdrop toy={toy} />
       <ambientLight intensity={0.3} />
       {/* Key light. Only meshes that opt in cast or receive its shadow; a wide filter radius keeps the edges soft. */}
       <directionalLight
@@ -97,8 +97,8 @@ export function Stage({ toy, surface, children }: { toy: Toy; surface: Surface; 
         <Lightformer form="rect" intensity={3} position={[2.5, 3, 3]} scale={[0.3, 4, 1]} />
         <Lightformer form="ring" intensity={0.6} position={[0, 6, -4]} scale={3} />
       </Environment>
-      {children}
-      <ContactShadows position={[0, onFur ? FUR_CONTACT_Y : 0, 0]} opacity={onFur ? 0.34 : 0.28} blur={3.2} scale={10} far={2.5} resolution={512} frames={Infinity} />
+      <group position={[0, REST_Y, 0]}>{children}</group>
+      <ContactShadows position={[0, FUR_CONTACT_Y, 0]} opacity={0.42} blur={2.6} scale={10} far={2.5} resolution={512} frames={Infinity} />
     </Canvas>
   )
 }

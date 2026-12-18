@@ -10,13 +10,11 @@ import { Dock } from './ui/Dock'
 import { Hint } from './ui/Hint'
 import { ResetButton } from './ui/ResetButton'
 import { SoundToggle } from './ui/SoundToggle'
-import { SurfaceToggle } from './ui/SurfaceToggle'
 import { TextureSwatches } from './ui/TextureSwatches'
 
 export function App() {
   const toy = useApp((s) => s.toy)
   const soundOn = useApp((s) => s.soundOn)
-  const surface = useApp((s) => s.surface)
 
   useKeyboard()
 
@@ -31,7 +29,7 @@ export function App() {
 
   return (
     <div className="app">
-      <Stage toy={toy} surface={surface}>
+      <Stage toy={toy}>
         <ToyMount key={toy}>
           <ToyView toy={toy} />
         </ToyMount>
@@ -39,7 +37,6 @@ export function App() {
       <header className="top">
         <span className="wordmark">still</span>
         <div className="top-controls">
-          <SurfaceToggle />
           <SoundToggle />
         </div>
       </header>
