@@ -6,12 +6,15 @@ import { Dock } from './Dock'
 import { Hint } from './Hint'
 import { ResetButton } from './ResetButton'
 import { SoundToggle } from './SoundToggle'
-import { TextureSwatches } from './TextureSwatches'
+import { SlimeSteps } from './SlimeSteps'
+import { useBuild } from '../state/build'
+import { createBuild } from '../lib/diySlime'
 
 beforeEach(() => {
   localStorage.clear()
   useApp.setState(useApp.getInitialState())
   useLive.setState({ primaryTick: 0, resetTick: 0, poppedCount: 0, popitFlipping: false })
+  useBuild.setState({ build: createBuild(1), tool: 'charms' })
 })
 
 describe('Dock', () => {
@@ -52,23 +55,57 @@ describe('SoundToggle', () => {
 
 describe('Hint', () => {
   it('shows the current toy hint until it is seen', () => {
+    act(() => useApp.getState().setToy('popit'))
     render(<Hint />)
-    const hint = screen.getByText('press and pull')
-    expect(hint).toHaveAttribute('data-visible', 'true')
-    act(() => useApp.getState().markHintSeen('slime'))
-    expect(screen.getByText('press and pull')).toHaveAttribute('data-visible', 'false')
-    expect(screen.getByText('press and pull')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText('tap or drag to pop')).toHaveAttribute('data-visible', 'true')
+    act(() => useApp.getState().markHintSeen('popit'))
+    expect(screen.getByText('tap or drag to pop')).toHaveAttribute('data-visible', 'false')
+    expect(screen.getByText('tap or drag to pop')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('follows the slime build step', () => {
+    render(<Hint />)
+    expect(screen.getByText('turn a knob for charms')).toHaveAttribute('data-visible', 'true')
+    act(() => useBuild.getState().send({ type: 'dispense', kind: 'star' }))
+    expect(screen.getByText('turn a knob for charms')).toHaveAttribute('data-visible', 'false')
+    act(() => useBuild.getState().send({ type: 'next' }))
+    expect(screen.getByText('choose a base')).toHaveAttribute('data-visible', 'true')
   })
 })
 
-describe('TextureSwatches', () => {
-  it('shows three textures and switches on click', () => {
-    render(<TextureSwatches />)
-    const group = within(screen.getByRole('group', { name: 'Slime texture' }))
-    expect(group.getAllByRole('button')).toHaveLength(3)
-    expect(group.getByRole('button', { name: 'Glossy' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(group.getByRole('button', { name: 'Butter' }))
-    expect(useApp.getState().slimeTexture).toBe('butter')
+describe('SlimeSteps', () => {
+  const steps = () => within(screen.getByRole('list', { name: 'Slime steps' }))
+
+  it('walks the four steps with quiet controls', () => {
+    render(<SlimeSteps />)
+    expect(steps().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1 charms', '2 material', '3 toppings', '4 play'])
+    expect(steps().getByText('1 charms')).toHaveAttribute('aria-current', 'step')
+    expect(screen.getByText('cup empty')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'next' })).toBeDisabled()
+
+    act(() => useBuild.getState().send({ type: 'dispense', kind: 'heart' }))
+    expect(screen.getByText('3 hearts')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+    expect(steps().getByText('2 material')).toHaveAttribute('aria-current', 'step')
+
+    const bases = within(screen.getByRole('group', { name: 'Slime base' }))
+    expect(bases.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Clear', 'Butter', 'Cloud'])
+    expect(screen.getByRole('button', { name: 'next' })).toBeDisabled()
+    fireEvent.click(bases.getByRole('button', { name: 'Butter' }))
+    expect(useBuild.getState().build.material).toBe('butter')
+    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+
+    const tools = within(screen.getByRole('group', { name: 'Topping' }))
+    expect(tools.getByRole('button', { name: 'charms 3' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(tools.getByRole('button', { name: 'glitter' }))
+    expect(useBuild.getState().tool).toBe('glitter')
+    fireEvent.click(screen.getByRole('button', { name: 'done' }))
+    expect(steps().getByText('4 play')).toHaveAttribute('aria-current', 'step')
+    expect(useApp.getState().lastSlime?.material).toBe('butter')
+
+    fireEvent.click(screen.getByRole('button', { name: 'start over' }))
+    expect(steps().getByText('1 charms')).toHaveAttribute('aria-current', 'step')
+    expect(useBuild.getState().build.cup).toEqual([])
   })
 })
 

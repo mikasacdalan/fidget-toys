@@ -5,7 +5,7 @@ import { ContactShadows, Environment, Lightformer } from '@react-three/drei'
 import { cameraDistance } from '../lib/camera'
 import { pickDpr } from '../lib/quality'
 import { createFrameStats, recordFrame } from '../lib/frameWatch'
-import type { Toy } from '../lib/toys'
+import type { Floor, Toy } from '../lib/toys'
 import { useLive } from '../state/live'
 import { Backdrop } from './Backdrop'
 
@@ -48,7 +48,7 @@ const FUR_CONTACT_Y = 0.025
 /** Toys rest on the pressed pile, a touch above the rug's roots, so their base edge stays in view. */
 const REST_Y = 0.03
 
-export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
+export function Stage({ toy, floor, children }: { toy: Toy; floor: Floor; children: ReactNode }) {
   const [dpr, setDpr] = useState(() =>
     pickDpr({ devicePixelRatio: window.devicePixelRatio, hardwareConcurrency: navigator.hardwareConcurrency }),
   )
@@ -70,7 +70,7 @@ export function Stage({ toy, children }: { toy: Toy; children: ReactNode }) {
       />
       <CameraRig />
       {/* The rug, baked once into the scene background (see-through materials sample it). */}
-      <Backdrop toy={toy} />
+      <Backdrop toy={toy} floor={floor} />
       <ambientLight intensity={0.3} />
       {/* Key light. Only meshes that opt in cast or receive its shadow; a wide filter radius keeps the edges soft. */}
       <directionalLight

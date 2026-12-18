@@ -20,5 +20,9 @@ export const SOUND_NAMES = [
   'crunch-2',
   'crunch-3',
   'poke',
+  'knob-click',
+  'charm-clatter-1',
+  'charm-clatter-2',
+  'glitter-shake',
 ] as const
 export type SoundName = (typeof SOUND_NAMES)[number]

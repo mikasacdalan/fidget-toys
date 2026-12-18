@@ -1,22 +1,21 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { TOYS, type Toy } from '../lib/toys'
-import { SLIME_TEXTURES, type SlimeTexture } from '../lib/slimeTextures'
+import { parseSavedSlime, type SavedSlime } from '../lib/diySlime'
 
 export const STORAGE_KEY = 'fidget-toys:v1'
 
 const isToy = (v: unknown): v is Toy => (TOYS as readonly unknown[]).includes(v)
-const isTexture = (v: unknown): v is SlimeTexture =>
-  (SLIME_TEXTURES as readonly unknown[]).includes(v)
 
 export type AppState = {
   toy: Toy
   soundOn: boolean
-  slimeTexture: SlimeTexture
+  /** The last slime built to the end, shown again on the play step next visit. */
+  lastSlime: SavedSlime | null
   hintsSeen: Record<Toy, boolean>
   setToy: (toy: Toy) => void
   toggleSound: () => void
-  setSlimeTexture: (texture: SlimeTexture) => void
+  setLastSlime: (slime: SavedSlime | null) => void
   markHintSeen: (toy: Toy) => void
 }
 
@@ -25,22 +24,28 @@ export const useApp = create<AppState>()(
     (set) => ({
       toy: 'slime',
       soundOn: false,
-      slimeTexture: 'glossy',
+      lastSlime: null,
       hintsSeen: { slime: false, popit: false, spinner: false },
       setToy: (toy) => set({ toy }),
       toggleSound: () => set((s) => ({ soundOn: !s.soundOn })),
-      setSlimeTexture: (slimeTexture) => set({ slimeTexture }),
+      setLastSlime: (lastSlime) => set({ lastSlime }),
       markHintSeen: (toy) =>
         set((s) => (s.hintsSeen[toy] ? s : { hintsSeen: { ...s.hintsSeen, [toy]: true } })),
     }),
     {
       name: STORAGE_KEY,
       // v3: the table surface is gone and the toys always sit on the fur, so a saved surface
-      // (v1 and v2 kept one) is dropped. merge still validates what is left.
-      version: 3,
-      migrate: (persisted) => {
+      // (v1 and v2 kept one) is dropped.
+      // v4: the slime is built step by step; the old texture choice is dropped, and the slime hint
+      // shows again since the slime now starts differently. merge still validates what is left.
+      version: 4,
+      migrate: (persisted, version) => {
         const rest = { ...((persisted ?? {}) as Record<string, unknown>) }
         delete rest.surface
+        delete rest.slimeTexture
+        if (version < 4 && rest.hintsSeen && typeof rest.hintsSeen === 'object') {
+          rest.hintsSeen = { ...(rest.hintsSeen as Record<string, unknown>), slime: false }
+        }
         return rest
       },
       merge: (persisted, current) => {
@@ -53,15 +58,15 @@ export const useApp = create<AppState>()(
         return {
           ...current,
           toy: isToy(p.toy) ? p.toy : current.toy,
-          slimeTexture: isTexture(p.slimeTexture) ? p.slimeTexture : current.slimeTexture,
           soundOn: typeof p.soundOn === 'boolean' ? p.soundOn : current.soundOn,
+          lastSlime: parseSavedSlime(p.lastSlime),
           hintsSeen,
         }
       },
       partialize: (s) => ({
         toy: s.toy,
         soundOn: s.soundOn,
-        slimeTexture: s.slimeTexture,
+        lastSlime: s.lastSlime,
         hintsSeen: s.hintsSeen,
       }),
     },

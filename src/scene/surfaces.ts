@@ -57,7 +57,8 @@ ${NOISE}
 uniform vec3 uBase;
 uniform vec3 uSheen;
 uniform vec3 uLightDir;
-uniform float uFoot;
+uniform vec2 uFootHalf;
+uniform float uFootR;
 uniform float uAO;
 uniform float uLen;
 uniform float uLean;
@@ -66,19 +67,34 @@ uniform float uCells;
 varying vec3 vWorld;
 varying float vH;
 
+/**
+ * The toy's foot on the floor: a rounded rectangle (half size uFootHalf, corner radius uFootR; a
+ * circle when uFootHalf is zero). Signed distance to its outline, negative inside.
+ */
+float footDist(vec2 p) {
+  vec2 q = abs(p) - uFootHalf;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uFootR;
+}
+/** Outward direction from the foot at p. */
+vec2 footDir(vec2 p) {
+  vec2 q = abs(p) - uFootHalf;
+  vec2 o = q.x > 0.0 || q.y > 0.0 ? max(q, 0.0) : (q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+  return length(o) > 1e-4 ? normalize(o * sign(p + 1e-6)) : vec2(1.0, 0.0);
+}
+
 /** The rug's nap: one slow flow with big swirls; near the toy, combed outward from it. */
-vec2 flowAt(vec2 p, float r) {
+vec2 flowAt(vec2 p, float fd) {
   float a = 0.75 + 2.3 * (snoise(p * 0.24 + 3.1) - 0.5) + 1.1 * (snoise(p * 0.62 + 11.0) - 0.5);
   vec2 d = vec2(cos(a), sin(a));
-  vec2 out_ = r > 1e-3 ? p / r : d;
-  float comb = 1.0 - smoothstep(uFoot - 0.1, uFoot + 0.9, r);
+  vec2 out_ = footDir(p);
+  float comb = 1.0 - smoothstep(-0.1, 0.9, fd);
   return normalize(mix(d, out_, 0.75 * comb) + 1e-4);
 }
 
 /** Lock length (share of the longest): pressed flat under the toy, a little ruff just outside it. */
-float lengthAt(float r) {
-  float press = smoothstep(uFoot - 0.1, uFoot + 0.4, r);
-  float rr = (r - uFoot - 0.25) / 0.25;
+float lengthAt(float fd) {
+  float press = smoothstep(-0.1, 0.4, fd);
+  float rr = (fd - 0.25) / 0.25;
   return mix(0.14, 1.0, press) * (1.0 + 0.06 * exp(-rr * rr));
 }
 
@@ -88,11 +104,11 @@ float bend(float t) { return pow(t, 1.5); }
 void main() {
   vec2 p = vWorld.xz;
   float h = vH < 0.001 ? 0.0 : vH;
-  float r = length(p);
+  float fd = footDist(p);
   float px = length(fwidth(p));
-  vec2 flow = flowAt(p, r);
+  vec2 flow = flowAt(p, fd);
   vec2 side = vec2(-flow.y, flow.x);
-  float lenMul = lengthAt(r);
+  float lenMul = lengthAt(fd);
 
   // Find the lock covering this point at this height: look back along the flow to where locks
   // this tall grow from, then check the nearby roots on each grid.
@@ -170,11 +186,11 @@ void main() {
   float sheen = pow(sqrt(max(1.0 - th * th, 0.0)), 48.0) * 0.22 * t;
   // Contact occlusion round the toy's foot: a tight dark band hugging the base edge (deepest at the
   // roots), fading out over a wider soft halo, and the pressed pile under the toy in its shade.
-  float rc = max(r - uFoot, 0.0);
+  float rc = max(fd, 0.0);
   float tight = exp(-(rc * rc) / 0.012);
   float halo = exp(-(rc * rc) / 0.16);
   float contact = 1.0 - uAO * (0.62 * tight + 0.38 * halo) * (1.0 - 0.55 * t);
-  contact *= mix(1.0 - 0.6 * uAO, 1.0, smoothstep(uFoot - 0.4, uFoot, r));
+  contact *= mix(1.0 - 0.6 * uAO, 1.0, smoothstep(-0.4, 0.0, fd));
   // Gentle broad variation, so the rug is not one flat value, and soft grooves between groups of
   // locks running along the flow (the fluffy, parted look of a sheepskin).
   float broad = 0.96 + 0.08 * snoise(p * 0.5 + 2.0);
@@ -184,7 +200,7 @@ void main() {
   vec3 col = uBase * body * diffuse * contact * broad + uSheen * sheen;
   if (h <= 0.0) {
     // Roots show dark between locks; pressed flat under a toy, the fibres show their lit sides.
-    float pressed = 1.0 - smoothstep(uFoot - 0.1, uFoot + 0.4, r);
+    float pressed = 1.0 - smoothstep(-0.1, 0.4, fd);
     col = uBase * mix(0.4, 0.72, pressed) * contact * broad;
     cov = 1.0;
   }
@@ -200,7 +216,9 @@ export type FurUniforms = {
   uSheen: { value: THREE.Color }
   uLightDir: { value: THREE.Vector3 }
   uCount: { value: number }
-  uFoot: { value: number }
+  /** The toy's foot: half size of its rounded rectangle and its corner radius (a circle when the half size is zero). */
+  uFootHalf: { value: THREE.Vector2 }
+  uFootR: { value: number }
   /** Strength of the contact occlusion round the toy's foot, 0..1. */
   uAO: { value: number }
   uLen: { value: number }
@@ -215,7 +233,8 @@ export function createFurUniforms(): FurUniforms {
     uSheen: { value: new THREE.Color(0.9, 0.93, 1.0) },
     uLightDir: { value: new THREE.Vector3(-1.5, 7, -2).normalize() },
     uCount: { value: 1 },
-    uFoot: { value: 1.8 },
+    uFootHalf: { value: new THREE.Vector2() },
+    uFootR: { value: 1.8 },
     uAO: { value: 0.3 },
     uLen: { value: 0.2 },
     uLean: { value: 0.7 },

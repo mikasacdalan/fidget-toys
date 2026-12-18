@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./scene/Stage', () => ({ Stage: () => null }))
@@ -13,10 +13,13 @@ vi.mock('./audio/sounds', () => ({
 
 import { App } from './App'
 import { useApp } from './state/store'
+import { useBuild } from './state/build'
+import { createBuild } from './lib/diySlime'
 
 beforeEach(() => {
   localStorage.clear()
   useApp.setState(useApp.getInitialState())
+  useBuild.setState({ build: createBuild(1), tool: 'charms' })
 })
 
 describe('App', () => {
@@ -28,14 +31,23 @@ describe('App', () => {
     expect(screen.getByRole('navigation', { name: 'Toys' })).toBeInTheDocument()
   })
 
-  it('shows slime swatches only on slime', () => {
+  it('shows the slime build steps only on slime', () => {
     render(<App />)
-    expect(screen.getByRole('group', { name: 'Slime texture' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Slime steps' })).toBeInTheDocument()
   })
 
-  it('hides slime swatches on other toys', () => {
+  it('hides the slime build steps on other toys', () => {
     act(() => useApp.getState().setToy('popit'))
     render(<App />)
-    expect(screen.queryByRole('group', { name: 'Slime texture' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Slime steps' })).toBeNull()
+  })
+
+  it('Enter moves the slime build on once the step allows it', () => {
+    render(<App />)
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(useBuild.getState().build.step).toBe('charms')
+    act(() => useBuild.getState().send({ type: 'dispense', kind: 'pearl' }))
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(useBuild.getState().build.step).toBe('material')
   })
 })

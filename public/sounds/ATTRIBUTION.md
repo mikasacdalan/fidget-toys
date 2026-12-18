@@ -14,4 +14,6 @@ sharing the site widely if the audio needs to be cleared.
 | `squish-butter-*`, `release-butter` | same short | the clay slime, 0:19 to 0:23 |
 | `crunch-*` | same short | the crunchy snowfizz slime, 0:30 to 0:33 |
 
-`flip.wav` is synthesised by `scripts/make-sounds.py` (standard library only).
+`flip.wav` and the DIY slime sounds (`knob-click.wav`, `charm-clatter-1.wav`,
+`charm-clatter-2.wav`, `glitter-shake.wav`) are synthesised by
+`scripts/make-sounds.py` (standard library only, seeded). No samples are used.

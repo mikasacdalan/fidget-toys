@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
-import { TOY_META, type Toy } from '../lib/toys'
+import { TOY_META, type Floor, type Toy } from '../lib/toys'
 import { useLive } from '../state/live'
 import { createFurMaterial, createFurUniforms, furColor } from './surfaces'
 
 /*
   The rug under the toys, baked. The camera is fixed and the rug never moves, so it is drawn once
   into a texture that the scene shows as its background (a single flat quad). After that, each
-  frame only draws the toy. It is drawn again only when the toy, the canvas size or pixel ratio,
-  or the quality level changes.
+  frame only draws the toy. It is drawn again only when the toy (or the slime's step, which
+  changes what stands on the rug), the canvas size or pixel ratio, or the quality level changes.
 
   The toys rest on top of the pile: nothing is drawn back over them. The bake presses the pile
   flat under the toy's foot and darkens it softly where the base meets it (contact occlusion).
@@ -70,7 +70,7 @@ function createResources() {
 
 const CLEAR = new THREE.Color()
 
-export function Backdrop({ toy }: { toy: Toy }) {
+export function Backdrop({ toy, floor }: { toy: Toy; floor: Floor }) {
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
   const camera = useThree((s) => s.camera)
@@ -93,7 +93,7 @@ export function Backdrop({ toy }: { toy: Toy }) {
   useEffect(() => {
     dirty.current = true
     invalidate()
-  }, [toy, size.width, size.height, dpr, lowQuality, invalidate])
+  }, [toy, floor.hx, floor.hz, floor.r, floor.contact, size.width, size.height, dpr, lowQuality, invalidate])
 
   useFrame(() => {
     if (!dirty.current) return
@@ -109,8 +109,9 @@ export function Backdrop({ toy }: { toy: Toy }) {
     const count = lowQuality ? SHELLS_LOW : SHELLS
     res.shells.count = count
     res.furUniforms.uCount.value = count
-    res.furUniforms.uFoot.value = meta.footprint
-    res.furUniforms.uAO.value = meta.contact
+    res.furUniforms.uFootHalf.value.set(floor.hx, floor.hz)
+    res.furUniforms.uFootR.value = floor.r
+    res.furUniforms.uAO.value = floor.contact
     furColor(meta.tint, res.furUniforms.uBase.value)
 
     const prevTarget = gl.getRenderTarget()

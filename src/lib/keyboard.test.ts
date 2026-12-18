@@ -24,6 +24,11 @@ describe('keyToAction', () => {
     expect(keyToAction('r', 'spinner')).toBeNull()
   })
 
+  it('Enter advances the slime build, and does nothing on other toys', () => {
+    expect(keyToAction('Enter', 'slime')).toEqual({ type: 'advance' })
+    expect(keyToAction('Enter', 'popit')).toBeNull()
+  })
+
   it('ignores other keys', () => {
     expect(keyToAction('a', 'popit')).toBeNull()
     expect(keyToAction('4', 'popit')).toBeNull()

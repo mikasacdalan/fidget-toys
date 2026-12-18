@@ -287,11 +287,69 @@ def poke():
     return finish(lowpass(mix(length, *parts), 6000))
 
 
-# Only 'flip' is synthesised now. Every other sound is a recording cut by
+# ---------- DIY slime ----------
+
+def tick(rng, f, decay, gain=1.0):
+    """One small hard plastic tick: a damped resonance over a short bright noise burst."""
+    n = samples(decay * 6 + 0.002)
+    ring = mul([math.sin(TAU * f * i / SR) for i in range(n)], env(n, 0.0002, decay))
+    burst = mul(highpass(noise(0.003, rng), 1800), env(samples(0.003), 0.0001, 0.0006))
+    return [gain * (v + 0.5 * (burst[i] if i < len(burst) else 0)) for i, v in enumerate(ring)]
+
+
+def knob_click():
+    """The dispenser's star knob turning one notch: a soft ratchet of three muted ticks and a low
+    detent thunk, like a plastic gumball knob."""
+    rng = random.Random(41)
+    length = 0.26
+    parts = [(0.0, 0.35, tick(rng, 2100, 0.004)), (0.045, 0.4, tick(rng, 2300, 0.004)),
+             (0.09, 0.45, tick(rng, 1950, 0.005))]
+    thunk = swept_tone(0.12, 240, 150, 0.01, 0.002, 0.03)
+    parts.append((0.13, 0.8, thunk))
+    return finish(lowpass(mix(length, *parts), 5000))
+
+
+def charm_clatter(seed):
+    """A few small resin charms dropping into a clear plastic cup: a quick, soft scatter of
+    hollow ticks that bunch up and settle."""
+    rng = random.Random(seed)
+    length = 0.5
+    parts, t = [], 0.0
+    for k in range(rng.randint(7, 10)):
+        t += rng.expovariate(1 / 0.03) * (1.6 if k > 4 else 1)
+        if t > length - 0.06:
+            break
+        f = math.exp(rng.uniform(math.log(1800), math.log(4200)))
+        level = rng.uniform(0.35, 1.0) * math.exp(-t / 0.22)
+        parts.append((t, level, tick(rng, f, rng.uniform(0.003, 0.008))))
+    cup = swept_tone(0.2, 900, 760, 0.05, 0.002, 0.05)
+    parts.append((0.0, 0.18, cup))
+    return finish(lowpass(mix(length, *parts), 6500))
+
+
+def glitter_shake():
+    """A glitter tube shaken over the slime: two soft, fine, sandy shakes with a sparkly top."""
+    rng = random.Random(53)
+    length = 0.5
+    parts = []
+    for start in (0.0, 0.2):
+        n = samples(0.18)
+        hump = [math.sin(math.pi * i / n) ** 1.5 for i in range(n)]
+        hiss = mul(bandpass(noise(0.18, rng), 6500, 0.9), hump)
+        grains = mul(highpass(noise(0.18, rng), 4000), [h * (1 if rng.random() < 0.08 else 0.15) for h in hump])
+        parts += [(start, 0.6, hiss), (start, 0.35, grains)]
+    return finish(lowpass(mix(length, *parts), 11000))
+
+
+# Only 'flip' and the DIY slime sounds are synthesised now. Every other sound is a recording cut by
 # scripts/cut-recordings.py (sources in public/sounds/ATTRIBUTION.md). The synth
 # functions above stay as fallbacks: add a name back here to regenerate it.
 SOUNDS = {
     'flip': flip,
+    'knob-click': knob_click,
+    'charm-clatter-1': lambda: charm_clatter(61),
+    'charm-clatter-2': lambda: charm_clatter(67),
+    'glitter-shake': glitter_shake,
 }
 
 if __name__ == '__main__':

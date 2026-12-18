@@ -28,7 +28,7 @@ export type SlimeParams = {
 
 export const SLIME: Record<SlimeTexture, SlimeParams> = {
   glossy: {
-    label: 'Glossy',
+    label: 'Clear',
     color: '#9fe3ef',
     roughness: 0.03,
     clearcoat: 1,
@@ -60,7 +60,7 @@ export const SLIME: Record<SlimeTexture, SlimeParams> = {
     sounds: { press: ['squish-butter-1', 'squish-butter-2'], release: ['release-butter'], drag: [] },
   },
   crunchy: {
-    label: 'Crunchy',
+    label: 'Cloud',
     color: '#f5b0c8',
     roughness: 0.5,
     clearcoat: 0.25,
