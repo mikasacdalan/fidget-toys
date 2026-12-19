@@ -33,7 +33,7 @@ Status: planned. Nothing built yet.
   - The rug is still: it is drawn once into a texture behind the toys and only redrawn when the toy (or the slime's step), screen size or quality changes. Under low quality it is drawn at a lower resolution with fewer layers.
   - Per-toy tints only whisper through a neutral warm white.
 - **UI:** as little as possible. Thin icons, small type, good contrast.
-- **Name:** a one-word lowercase working name for now (for example "still", "fidget" or "squish"). Decide the final name later.
+- **Name:** "fidget room", lowercase, shown as the wordmark top left and in the browser tab.
 - **Copy:** calm and plain, for example "press, pull, pop." No exclamation marks.
 
 ## Layout

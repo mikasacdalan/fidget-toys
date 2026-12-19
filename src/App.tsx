@@ -39,7 +39,7 @@ export function App() {
         </ToyMount>
       </Stage>
       <header className="top">
-        <span className="wordmark">still</span>
+        <span className="wordmark">fidget room</span>
         <div className="top-controls">
           <SoundToggle />
         </div>

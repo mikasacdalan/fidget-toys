@@ -25,7 +25,7 @@ beforeEach(() => {
 describe('App', () => {
   it('shows the wordmark, sound toggle and dock', () => {
     render(<App />)
-    expect(screen.getByText('still')).toBeInTheDocument()
+    expect(screen.getByText('fidget room')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sound' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Surface' })).toBeNull()
     expect(screen.getByRole('navigation', { name: 'Toys' })).toBeInTheDocument()
