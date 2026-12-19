@@ -45,6 +45,8 @@ export type PopLayout = {
   half: Pt
   /** What presses into the rug, unscaled: a rounded rectangle [hx, hz, r] (see Floor in toys.ts). */
   footprint?: [number, number, number]
+  /** A bite out of the outline: the circle it was taken with. */
+  bite?: { x: number; z: number; r: number }
 }
 
 /* ---------- geometry helpers ---------- */
@@ -256,6 +258,7 @@ function centred(
     outline: raw.outline.map(move),
     ridges: raw.ridges.map((r) => r.map(move)),
     plateColor: (x, z) => raw.plateColor(x + cx, z + cz),
+    bite: raw.bite && { ...raw.bite, x: raw.bite.x - cx, z: raw.bite.z - cz },
     half: [(Math.max(...xs) - Math.min(...xs)) / 2, (Math.max(...zs) - Math.min(...zs)) / 2],
   }
 }
@@ -304,68 +307,70 @@ function round(): PopLayout {
 
 /**
  * An ice lolly: a rounded top with a bite out of the top-left corner, rows of 2, 4 and five 5s,
- * and one bubble on the stick. Butter, rose and lavender bands with a butter stick, marbled where
- * they meet.
+ * and one bubble on the stick. Butter, rose and lavender bands with a butter stick, each band
+ * starting and ending on a ridge.
  */
 function popsicle(): PopLayout {
   const S = SPACING
-  const col = (i: number) => (i - 2) * S
   const rows = [2, 4, 5, 5, 5, 5, 5, 1]
-  const bubbles: Pt[] = []
-  bubbles.push([col(1.5), 0], [col(2.5), 0])
-  for (let i = 1; i <= 4; i++) bubbles.push([col(i), S])
-  for (let r = 2; r <= 6; r++) for (let i = 0; i < 5; i++) bubbles.push([col(i), r * S])
-  const stickZ = 6 * S + 0.77
+  const row = (n: number, z: number): Pt[] => Array.from({ length: n }, (_, c) => [(c - (n - 1) / 2) * S, z] as Pt)
+  // Every row is centred: the bite is kept small enough that the short top rows need no nudge.
+  const bubbles: Pt[] = [...row(2, 0), ...row(4, S)]
+  for (let r = 2; r <= 6; r++) bubbles.push(...row(5, r * S))
+  const stickZ = 6 * S + 0.74
   bubbles.push([0, stickZ])
 
-  const W = col(4) + COLLAR_R + 0.1
+  // Equal margins to the rim on both sides of the 5-wide body rows.
+  const W = 2 * S + COLLAR_R + 0.1
   const top = -COLLAR_R - 0.1
   const bodyBottom = 6 * S + COLLAR_R + 0.1
   const stickW = COLLAR_R + 0.14
   const stickBottom = stickZ + COLLAR_R + 0.12
-  // The bite: the part of a circle round the top-left corner that overlaps the body.
-  const bite = { x: -1.25, z: -0.45, r: 0.75 }
-  const aLeft = Math.atan2(bite.z + Math.sqrt(bite.r ** 2 - (-W - bite.x) ** 2) - bite.z, -W - bite.x)
+  // The bite: a clean arc of a circle round the top-left corner. It meets the left wall above the
+  // first ridge, so every ridge runs wall to wall.
+  const bite = { x: -W - 0.12, z: top - 0.26, r: 0.8 }
+  const aLeft = Math.atan2(Math.sqrt(bite.r ** 2 - (-W - bite.x) ** 2), -W - bite.x)
   const aTop = Math.atan2(top - bite.z, Math.sqrt(bite.r ** 2 - (top - bite.z) ** 2))
   const biteArc: [number, number, number][] = []
-  for (let k = 1; k < 12; k++) {
-    const a = aLeft + ((aTop - aLeft) * k) / 12
+  for (let k = 1; k < 14; k++) {
+    const a = aLeft + ((aTop - aLeft) * k) / 14
     biteArc.push([bite.x + Math.cos(a) * bite.r, bite.z + Math.sin(a) * bite.r, 0])
   }
   // Clockwise on screen from the bite's top lip.
   const outline = filletPolygon([
-    [bite.x + Math.cos(aTop) * bite.r, top, 0.1],
-    [W, top, 1.1],
+    [bite.x + Math.cos(aTop) * bite.r, top, 0.06],
+    // The rounded shoulder ends above the 4-row, so that row has the same margin both sides.
+    [W, top, 0.9],
     [W, bodyBottom, 0.3],
     [stickW, bodyBottom, 0.25],
     [stickW, stickBottom, 0.38],
     [-stickW, stickBottom, 0.38],
     [-stickW, bodyBottom, 0.25],
     [-W, bodyBottom, 0.3],
-    [-W, bite.z + Math.sin(aLeft) * bite.r, 0.1],
+    [-W, bite.z + Math.sin(aLeft) * bite.r, 0.06],
     ...biteArc,
   ])
 
-  // Band edges sit between rows; a gentle wobble marbles them without reaching a bubble's centre.
-  const edges = [1.5 * S, 4.5 * S, bodyBottom + 0.02]
+  // Butter for the 2 and 4 rows, rose for three rows, lavender for two, a butter stick. The bands
+  // change on the ridge lines (and the stick where it leaves the body), with a blend no wider
+  // than the ridge, so it hides under it.
+  const ridgeZ = [0, 1, 2, 3, 4, 5].map((k) => (k + 0.5) * S)
+  const edges = [ridgeZ[1], ridgeZ[4], bodyBottom]
   const colors = ['#e2d08c', '#e2a0a8', '#a9b0d4', '#e2d08c']
-  const wobble = (x: number, z: number) => 0.1 * Math.sin(2.1 * x + 0.7) + 0.06 * Math.sin(4.3 * x + 1.9 * z + 2.0)
-  const shade = bands(colors, edges, 0.1)
+  const shade = bands(colors, edges, RIDGE_R * 0.8)
   return centred({
     id: 'popsicle',
     label: 'Popsicle',
     rows,
     bubbles,
-    bubbleColor: bubbles.map(([x, z]) => colors[bandIndex(edges, z + wobble(x, z))]),
+    bubbleColor: bubbles.map(([, z]) => colors[bandIndex(edges, z)]),
     outline,
-    ridges: straightRidges(
-      outline,
-      [0, 1, 2, 3, 4, 5].map((k) => (k + 0.5) * S),
-    ),
-    plateColor: (x, z) => shade(z + wobble(x, z)),
+    ridges: straightRidges(outline, ridgeZ),
+    plateColor: (_x, z) => shade(z),
     sheen: '#fbf3ee',
-    scale: 0.72,
+    scale: 0.8,
     footprint: [1.63, 2.6, 0.5],
+    bite,
   })
 }
 
@@ -416,12 +421,8 @@ function watermelon(): PopLayout {
   }
   const fleshColor = '#de979b'
   const rindColor = '#a3cbbb'
-  const paler = mixRgb(hexRgb(fleshColor), [244, 232, 222], 0.35)
   const fleshRgb = hexRgb(fleshColor)
   const rindRgb = hexRgb(rindColor)
-  // The rind's colour starts just inside its ridge, so the ridge reads mint; a pale whisper of
-  // the white part of the melon sits just inside it.
-  const edge = rindIn - 0.05
   return centred({
     id: 'watermelon',
     label: 'Watermelon',
@@ -430,11 +431,8 @@ function watermelon(): PopLayout {
     bubbleColor: bubbles.map(([x, z]) => (Math.hypot(x, z) > rindIn ? rindColor : fleshColor)),
     outline,
     ridges: [...straightRidges(outline, [rowZ[0] - S / 2, ...rowZ.map((z) => z + S / 2)]), rindRidge],
-    plateColor: (x, z) => {
-      const r = Math.hypot(x, z)
-      const f = mixRgb(fleshRgb, paler, smooth(edge - 0.3, edge, r) * 0.8)
-      return mixRgb(f, rindRgb, smooth(edge - 0.015, edge + 0.015, r))
-    },
+    // Flesh and rind meet on the curved ridge, blended no wider than the ridge itself.
+    plateColor: (x, z) => mixRgb(fleshRgb, rindRgb, smooth(rindIn - RIDGE_R * 0.8, rindIn + RIDGE_R * 0.8, Math.hypot(x, z))),
     sheen: '#fbf0ee',
     scale: 0.72,
     // A slice only meets the rug's pressed oval round its middle; its tip and corners overhang.

@@ -11,6 +11,7 @@ import {
   popFloor,
   POP_LAYOUTS,
   POP_VARIANTS,
+  RIDGE_R,
   RIM_W,
   scanSpan,
   signedArea,
@@ -77,8 +78,8 @@ describe('pop-it variants', () => {
         const zs = outer.map((p) => p[1])
         expect(Math.min(...xs) + Math.max(...xs)).toBeCloseTo(0, 6)
         expect(Math.min(...zs) + Math.max(...zs)).toBeCloseTo(0, 6)
-        expect(L.half[0] * L.scale).toBeLessThanOrEqual(2.05)
-        expect(L.half[1] * L.scale).toBeLessThanOrEqual(2.05)
+        expect(L.half[0] * L.scale).toBeLessThanOrEqual(2.1)
+        expect(L.half[1] * L.scale).toBeLessThanOrEqual(2.1)
       })
 
       it('gives plate colours in range', () => {
@@ -96,6 +97,104 @@ describe('pop-it variants', () => {
       })
     })
   }
+
+  /** Bubble indices by row. */
+  const rowsOf = (L: (typeof POP_LAYOUTS)[keyof typeof POP_LAYOUTS]) => {
+    let start = 0
+    return L.rows.map((n) => {
+      const r = Array.from({ length: n }, (_, k) => start + k)
+      start += n
+      return r
+    })
+  }
+
+  for (const v of ['popsicle', 'watermelon'] as const) {
+    it(`centres every straight row of the ${v} with equal margins to the rim`, () => {
+      const L = POP_LAYOUTS[v]
+      for (const r of rowsOf(L)) {
+        const pts = r.map((i) => L.bubbles[i])
+        const z = pts[0][1]
+        if (!pts.every((p) => Math.abs(p[1] - z) < 1e-9)) continue // the curved rind
+        const xs = pts.map((p) => p[0])
+        // Even spacing.
+        for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1]).toBeCloseTo(SPACING, 9)
+        // Centred on the shape's axis.
+        expect(Math.min(...xs) + Math.max(...xs)).toBeCloseTo(0, 6)
+        // Equal margins to the outline, except where the popsicle's bite eats the left one.
+        const span = scanSpan(L.outline, z, 0)!
+        const left = Math.min(...xs) - span[0]
+        const right = span[1] - Math.max(...xs)
+        if (!(v === 'popsicle' && z < pts[0][1] + 1e-9 && r[0] === 0)) expect(left).toBeCloseTo(right, 2)
+      }
+    })
+  }
+
+  it('gives the 5-wide popsicle body the same margin on both sides', () => {
+    const L = POP_LAYOUTS.popsicle
+    const body = rowsOf(L).filter((r) => r.length === 5)
+    expect(body).toHaveLength(5)
+    for (const r of body) {
+      const z = L.bubbles[r[0]][1]
+      const span = scanSpan(L.outline, z, 0)!
+      expect(L.bubbles[r[0]][0] - span[0]).toBeCloseTo(span[1] - L.bubbles[r[4]][0], 6)
+    }
+  })
+
+  it('changes the popsicle colour only on a ridge line, or where the stick leaves the body', () => {
+    const L = POP_LAYOUTS.popsicle
+    const ridgeZ = L.ridges.map((r) => r[0][1])
+    const bodyBottom = Math.max(...L.bubbles.slice(0, 31).map((b) => b[1])) + COLLAR_R + 0.1
+    const lines = [...ridgeZ, bodyBottom]
+    const hex = (c: number[]) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')
+    const zs = L.outline.map((p) => p[1])
+    for (let z = Math.min(...zs); z <= Math.max(...zs); z += 0.01) {
+      const near = lines.some((l) => Math.abs(z - l) <= RIDGE_R)
+      if (near) continue
+      const span = scanSpan(L.outline, z, 0)
+      if (!span) continue
+      // No wobble: one colour across the whole row.
+      const c = hex(L.plateColor(span[0] + 0.01, z))
+      for (let x = span[0]; x <= span[1]; x += 0.1) expect(hex(L.plateColor(x, z))).toBe(c)
+    }
+    // Each bubble matches the plate round it.
+    L.bubbles.forEach(([x, z], i) => expect(hex(L.plateColor(x, z))).toBe(L.bubbleColor[i]))
+    // Butter for the 2 and 4 rows, rose for three, lavender for two, butter stick.
+    const c = L.bubbleColor
+    expect([c[0], c[2], c[6], c[16], c[21], c[26], c[31]]).toEqual(['#e2d08c', '#e2d08c', '#e2a0a8', '#e2a0a8', '#a9b0d4', '#a9b0d4', '#e2d08c'])
+  })
+
+  it('keeps every popsicle ridge clear of the bite, running wall to wall', () => {
+    const L = POP_LAYOUTS.popsicle
+    const bite = L.bite!
+    for (const [[x0, z], [x1]] of L.ridges) {
+      for (let x = x0; x <= x1; x += 0.02) expect(Math.hypot(x - bite.x, z - bite.z)).toBeGreaterThan(bite.r + RIDGE_R + 0.05)
+      // The left end on the straight left wall below the bite, not on the bite's arc.
+      expect(x0).toBeCloseTo(Math.min(...L.outline.map((p) => p[0])), 3)
+    }
+    expect(L.ridges).toHaveLength(6)
+  })
+
+  it('puts the watermelon flesh and rind boundary on the curved ridge, rind bubbles evenly along it', () => {
+    const L = POP_LAYOUTS.watermelon
+    const arc = L.ridges[L.ridges.length - 1]
+    expect(arc.length).toBeGreaterThan(2)
+    // Centre of the arc: the slice's tip.
+    const rind = L.bubbles.slice(21)
+    const gaps = rind.slice(1).map((b, k) => Math.hypot(b[0] - rind[k][0], b[1] - rind[k][1]))
+    for (const g of gaps) expect(g).toBeCloseTo(SPACING, 6)
+    rind.forEach((b, k) => expect(b[0]).toBeCloseTo(-rind[7 - k][0], 9))
+    // Just inside the ridge is flesh, just outside is rind.
+    const [ax, az] = arc[16]
+    const [bx, bz] = arc[15]
+    const nx = -(bz - az)
+    const nz = bx - ax
+    const l = Math.hypot(nx, nz)
+    const hex = (c: number[]) => c.map((v) => Math.round(v)).join(',')
+    const inner = L.plateColor(ax - (nx / l) * 0.04, az - (nz / l) * 0.04)
+    const outer = L.plateColor(ax + (nx / l) * 0.04, az + (nz / l) * 0.04)
+    expect(new Set([hex(inner), hex(outer)]).size).toBe(2)
+    expect([hex(inner), hex(outer)].sort()).toEqual([hex(L.plateColor(0, L.bubbles[0][1])), hex(L.plateColor(rind[3][0], rind[3][1]))].sort())
+  })
 
   it('lays the round one out exactly as before', () => {
     const L = POP_LAYOUTS.round
