@@ -17,7 +17,7 @@ beforeEach(() => {
   localStorage.clear()
   useApp.setState(useApp.getInitialState())
   useLive.setState({ primaryTick: 0, resetTick: 0, poppedCount: 0, popitFlipping: false })
-  useBuild.setState({ build: createBuild(1), tool: 'charms' })
+  useBuild.setState({ build: createBuild(1), tool: 'charms', beat: null })
 })
 
 describe('Dock', () => {
@@ -93,6 +93,25 @@ describe('slime card and steps', () => {
     expect(useBuild.getState().build.cup.length).toBeGreaterThan(0)
   })
 
+  /** Next plays the step's little finish; pressing it again skips straight on. */
+  const advance = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(useBuild.getState().beat).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name }))
+  }
+
+  it('a finishing step shows its check drawing in, then the next one is current', () => {
+    render(<StepRail />)
+    act(() => useBuild.getState().send({ type: 'dispense', kind: 'star' }))
+    act(() => useBuild.getState().next())
+    const first = steps().getAllByRole('button')[0]
+    expect(first).toHaveAttribute('data-state', 'finishing')
+    expect(first.querySelector('.rail-check')).not.toBeNull()
+    act(() => useBuild.getState().next())
+    expect(current()).toBe(1)
+    expect(steps().getAllByRole('button')[0].querySelector('.rail-check')).not.toBeNull()
+  })
+
   it('walks the four steps: the card holds the instruction and action, the column the steps', () => {
     render(
       <>
@@ -110,7 +129,7 @@ describe('slime card and steps', () => {
 
     act(() => useBuild.getState().send({ type: 'dispense', kind: 'heart' }))
     expect(screen.getByText('2/12')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+    advance('next')
     expect(current()).toBe(1)
     expect(screen.getByText('pick your material')).toBeInTheDocument()
 
@@ -122,7 +141,7 @@ describe('slime card and steps', () => {
     // Only the chosen base's name shows in the card, no description.
     expect(screen.queryByText('soft and spreadable')).toBeNull()
     expect(screen.getByText('butter')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+    advance('next')
 
     // The toppings tools hang under their step in the column.
     const tools = within(screen.getByRole('group', { name: 'Topping' }))
@@ -137,9 +156,9 @@ describe('slime card and steps', () => {
     expect(useBuild.getState().build.step).toBe('material')
     expect(useBuild.getState().build.material).toBe('butter')
     expect(screen.queryByRole('group', { name: 'Topping' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+    advance('next')
 
-    fireEvent.click(screen.getByRole('button', { name: 'done' }))
+    advance('done')
     expect(current()).toBe(3)
     expect(screen.getByText('butter · press and pull')).toBeInTheDocument()
     expect(useApp.getState().lastSlime?.material).toBe('butter')

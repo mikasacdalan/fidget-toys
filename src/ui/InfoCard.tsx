@@ -14,11 +14,12 @@ const blurAfterClick = (e: React.MouseEvent<HTMLButtonElement>) => {
   if (e.detail > 0) e.currentTarget.blur()
 }
 
-function Card({ title, children, action, back }: { title?: string; children: ReactNode; action?: ReactNode; back?: ReactNode }) {
+function Card({ title, children, action, back, stepKey }: { title?: string; children: ReactNode; action?: ReactNode; back?: ReactNode; stepKey?: string }) {
   return (
     <section className="card" aria-label="Instructions">
       {title && <p className="card-title">{title}</p>}
-      <div className="card-body">{children}</div>
+      {/* Keyed by what it says, so a new instruction fades in rather than swapping at once. */}
+      <div className="card-body" key={title ?? stepKey}>{children}</div>
       {(action || back) && (
         <div className="card-actions">
           {back}
@@ -42,7 +43,7 @@ function SlimeCard() {
         aria-keyshortcuts="Enter"
         disabled={!canAdvance(build)}
         onClick={(e) => {
-          send({ type: 'next' })
+          useBuild.getState().next()
           blurAfterClick(e)
         }}
       >
@@ -71,7 +72,7 @@ function SlimeCard() {
   switch (build.step) {
     case 'charms':
       return (
-        <Card action={next('next')}>
+        <Card stepKey="charms" action={next('next')}>
           <p className="card-text">pick your charms</p>
           <p className="card-note">
             <span className="cup-count" aria-label={`${build.cup.length} of ${MAX_CHARMS} charms`}>
@@ -83,7 +84,7 @@ function SlimeCard() {
     case 'material': {
       const m = build.material
       return (
-        <Card back={back} action={next('next')}>
+        <Card stepKey="material" back={back} action={next('next')}>
           <p className="card-text">pick your material</p>
           <div className="swatches" role="group" aria-label="Slime base">
             {MATERIALS.map((k) => (
@@ -112,7 +113,7 @@ function SlimeCard() {
     }
     case 'toppings':
       return (
-        <Card back={back} action={next('done')}>
+        <Card stepKey="toppings" back={back} action={next('done')}>
           <p className="card-text">add your toppings</p>
           <p className="card-note">{withBase(build.material, STEP_HINT.toppings)}</p>
         </Card>
@@ -120,6 +121,7 @@ function SlimeCard() {
     case 'play':
       return (
         <Card
+          stepKey="play"
           back={back}
           action={
             <button
