@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createJellyField, deviation, relaxStep, stampFinger, surfaceAt, volume } from './jellyField'
+import { createJellyField, deviation, relaxStep, shownAt, stampFinger, surfaceAt, syncShown, volume, type JellyField } from './jellyField'
 
 const flat = () => createJellyField({ n: 64, half: 1.6, radius: 1.6, floor: 0.05, restAt: () => 0.8 })
 const domed = () =>
@@ -191,5 +191,80 @@ describe('jelly field: heavy, rounded folds that meet the wall cleanly', () => {
     const f = settled()
     stampFinger(f, { x: 0, z: 0, r: 0.27, tipY: 0.45, topY: 0.92 })
     expect(surfaceAt(f, 0, 0)).toBeLessThan(0.6)
+  })
+})
+
+describe('jelly field: smooth, rounded troughs with no cliffs', () => {
+  const R = 1.6
+  const restAt = (x: number, z: number) => 0.8 + 0.1 * (1 - (x * x + z * z) / (R * R))
+  const make = (dentSlope?: number) =>
+    createJellyField({ n: 96, half: R, radius: R, floor: 0.05, restAt, maxSlope: 1, smooth: 0.15, wallMargin: 0.22, dentSlope, capAt: (x, z) => Math.max(0.95, restAt(x, z) + 0.06) })
+  const r = 0.27
+  /** A drag round a loop, the way the trough in the feedback screenshot was made. */
+  const loopDrag = (f: JellyField) => {
+    let last = [0, 0]
+    for (let s = 0; s <= 160; s++) {
+      const a = (s / 160) * Math.PI * 2
+      const x = 0.6 * Math.cos(a)
+      const z = 0.6 * Math.sin(a)
+      stampFinger(f, { x, z, r, tipY: restAt(x, z) - 0.5, topY: restAt(x, z) + 0.02, dirX: -Math.sin(a), dirZ: Math.cos(a), ahead: 1.6 })
+      last = [x, z]
+    }
+    return last
+  }
+  /** Steepest neighbour-to-neighbour slope in a buffer, away from a point (the finger last pressing). */
+  const steepest = (f: JellyField, buf: Float32Array, away: number[], keep: number) => {
+    let worst = 0
+    for (let j = 0; j < f.n - 1; j++) {
+      for (let i = 0; i < f.n - 1; i++) {
+        const k = j * f.n + i
+        if (!f.inside[k] || !f.inside[k + 1] || !f.inside[k + f.n]) continue
+        const x = -f.half + (i + 0.5) * f.cell
+        const z = -f.half + (j + 0.5) * f.cell
+        if (Math.hypot(x - away[0], z - away[1]) < keep) continue
+        worst = Math.max(worst, Math.abs(buf[k + 1] - buf[k]) / f.cell, Math.abs(buf[k + f.n] - buf[k]) / f.cell)
+      }
+    }
+    return worst
+  }
+
+  it('dent walls slump to no steeper than the dent slope, away from the finger, keeping the volume', () => {
+    const f = make(1.2)
+    const before = volume(f)
+    const last = loopDrag(f)
+    // Away from where the finger still presses, nothing is a cliff.
+    expect(steepest(f, f.h, last, r * 1.6)).toBeLessThan(1.2 * 1.6)
+    expect(Math.abs(volume(f) - before) / before).toBeLessThan(0.01)
+    // Without the limit the same drag leaves much steeper walls.
+    const g = make()
+    loopDrag(g)
+    expect(steepest(g, g.h, last, r * 1.6)).toBeGreaterThan(steepest(f, f.h, last, r * 1.6))
+  })
+
+  it('the drawn surface is a soft blur of the jelly: smoother, the same on average, at rest at the wall', () => {
+    const f = make(1.2)
+    loopDrag(f)
+    const shown = syncShown(f)
+    expect(steepest(f, shown, [9, 9], 0)).toBeLessThan(steepest(f, f.h, [9, 9], 0))
+    // The trough is still there, just rounded.
+    expect(shownAt(f, 0.6, 0)).toBeLessThan(restAt(0.6, 0) - 0.15)
+    for (let a = 0; a < Math.PI * 2; a += 0.1) {
+      const x = R * Math.cos(a)
+      const z = R * Math.sin(a)
+      expect(Math.abs(shownAt(f, x, z) - restAt(x, z))).toBeLessThan(0.01)
+    }
+  })
+
+  it('only recomputes the drawn surface after the jelly changes', () => {
+    const f = make()
+    expect(shownAt(f, 0, 0)).toBeCloseTo(restAt(0, 0), 3)
+    stampFinger(f, { x: 0, z: 0, r, tipY: 0.5 })
+    const v = f.version
+    const a = syncShown(f)
+    expect(f.shownVersion).toBe(v)
+    expect(shownAt(f, 0, 0)).toBeLessThan(0.7)
+    expect(syncShown(f)).toBe(a)
+    relaxStep(f, 0.3, 0.02)
+    expect(f.version).toBeGreaterThan(v)
   })
 })

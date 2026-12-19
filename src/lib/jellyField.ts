@@ -29,6 +29,17 @@ export type JellyField = {
   maxSlope: number
   /** How much each stamp smooths the folds (0..0.25). */
   smooth: number
+  /** Steepest a dent's wall may stay (rise over run); steeper walls slump in (Infinity: no limit). */
+  dentSlope: number
+  /**
+   * The surface as drawn: `h` with its deviation from rest softly blurred, so dents and troughs
+   * read as rounded wet jelly with no cell-sized creases, cliffs or terraces. Brought up to date by
+   * syncShown(); toppings ride this one too, so they sit on what is seen.
+   */
+  shown: Float32Array
+  /** Goes up on every change to h (stamps and relaxing); shown is current when shownVersion equals it. */
+  version: number
+  shownVersion: number
 }
 
 export type JellyFieldOptions = {
@@ -46,6 +57,8 @@ export type JellyFieldOptions = {
   capAt?: (x: number, z: number) => number
   /** Width of the band inside the tub wall over which folds and dents fade out. Default: none. */
   wallMargin?: number
+  /** Steepest a dent's wall may stay; steeper walls slump in. Default: no limit. */
+  dentSlope?: number
   /** How much each stamp smooths the folds into soft, rounded ones (0..0.25). Default: none. */
   smooth?: number
 }
@@ -90,11 +103,75 @@ export function createJellyField(o: JellyFieldOptions): JellyField {
     cap,
     maxSlope: o.maxSlope ?? Infinity,
     smooth: o.smooth ?? 0,
+    dentSlope: o.dentSlope ?? Infinity,
+    shown: rest.slice(),
+    version: 0,
+    shownVersion: 0,
   }
 }
 
+/** Binomial weights of the display blur (about 1.4 cells sigma per pass). */
+const BLUR = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16]
+const BLUR_PASSES = 2
+let blurA = new Float32Array(0)
+let blurB = new Float32Array(0)
+
+/**
+ * Brings f.shown up to date with f.h: the deviation from rest, blurred twice along x then z (inside
+ * the tub only, weights renormalised at the wall), faded out at the wall, back on the rest shape.
+ * Cheap enough to run once per frame while the jelly moves; does nothing if h has not changed.
+ */
+export function syncShown(f: JellyField): Float32Array {
+  if (f.shownVersion === f.version) return f.shown
+  const { n, h, rest, inside, fade, shown } = f
+  const size = n * n
+  if (blurA.length < size) {
+    blurA = new Float32Array(size)
+    blurB = new Float32Array(size)
+  }
+  const a = blurA
+  const b = blurB
+  for (let k = 0; k < size; k++) a[k] = inside[k] ? h[k] - rest[k] : 0
+  const pass = (src: Float32Array, dst: Float32Array, stride: number, alongX: boolean) => {
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const k = j * n + i
+        if (!inside[k]) {
+          dst[k] = 0
+          continue
+        }
+        const c = alongX ? i : j
+        let sum = 0
+        let w = 0
+        for (let t = -2; t <= 2; t++) {
+          const cc = c + t
+          if (cc < 0 || cc >= n) continue
+          const m = k + t * stride
+          if (!inside[m]) continue
+          const bw = BLUR[t + 2]
+          sum += src[m] * bw
+          w += bw
+        }
+        dst[k] = w > 0 ? sum / w : 0
+      }
+    }
+  }
+  for (let p = 0; p < BLUR_PASSES; p++) {
+    pass(a, b, 1, true)
+    pass(b, a, n, false)
+  }
+  for (let k = 0; k < size; k++) shown[k] = inside[k] ? rest[k] + a[k] * fade[k] : rest[k]
+  f.shownVersion = f.version
+  return shown
+}
+
+/** The drawn surface's height at a point (see syncShown). */
+export function shownAt(f: JellyField, x: number, z: number): number {
+  return surfaceAt(f, x, z, syncShown(f))
+}
+
 /** Surface height at a point, bilinear between cell centres (as the shader samples it). */
-export function surfaceAt(f: JellyField, x: number, z: number): number {
+export function surfaceAt(f: JellyField, x: number, z: number, heights: Float32Array = f.h): number {
   const { n } = f
   const gx = (x + f.half) / f.cell - 0.5
   const gz = (z + f.half) / f.cell - 0.5
@@ -105,7 +182,7 @@ export function surfaceAt(f: JellyField, x: number, z: number): number {
   const at = (a: number, b: number) => {
     const ii = Math.min(n - 1, Math.max(0, a))
     const jj = Math.min(n - 1, Math.max(0, b))
-    return f.h[jj * n + ii]
+    return heights[jj * n + ii]
   }
   const top = at(i, j) * (1 - tx) + at(i + 1, j) * tx
   const bottom = at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx
@@ -172,6 +249,7 @@ export function stampFinger(f: JellyField, finger: Finger): number {
 
   let removed = 0
   let weights = 0
+  f.version++
   for (let j = j0; j <= j1; j++) {
     const cz = -f.half + (j + 0.5) * cell - z
     for (let i = i0; i <= i1; i++) {
@@ -213,7 +291,63 @@ export function stampFinger(f: JellyField, finger: Finger): number {
   const w = creaseWeights(f, x, z, r, i0, i1, j0, j1)
   for (let pass = 0; pass < CREASE_PASSES; pass++) softenCrease(f, w, i0, i1, j0, j1)
   settle(f, x, z, r, i0, i1, j0, j1)
+  if (f.dentSlope !== Infinity) {
+    const p = SETTLE_PAD
+    slumpDents(f, x, z, r, Math.max(0, i0 - p), Math.min(n - 1, i1 + p), Math.max(0, j0 - p), Math.min(n - 1, j1 + p))
+  }
   return removed
+}
+
+/**
+ * Dent walls slump in: wherever the jelly beside a dent stands more than the dent slope above it,
+ * some flows down into it (it may drop below rest: the dent widens and gets shallower, as soft jelly
+ * does), so a drag leaves a rounded trough, not a cliff. Never into the fingertip still pressing
+ * (that would only be pushed out again), nor through the tub wall. Volume is kept.
+ */
+function slumpDents(f: JellyField, x: number, z: number, r: number, i0: number, i1: number, j0: number, j1: number) {
+  const { n, h, rest, cap, inside, fade, cell } = f
+  const step = f.dentSlope * cell
+  const r2 = r * r * 1.1
+  const underFinger = (k: number) => {
+    const i = k % n
+    const j = (k - i) / n
+    const dx = -f.half + (i + 0.5) * cell - x
+    const dz = -f.half + (j + 0.5) * cell - z
+    return dx * dx + dz * dz < r2
+  }
+  const flow = (a: number, b: number) => {
+    if (!inside[b]) return 0
+    let hi = a
+    let lo = b
+    if (h[b] > h[a]) {
+      hi = b
+      lo = a
+    }
+    // Only dent walls: the lower side is below rest. (Folds above rest have their own slumping.)
+    if (h[lo] >= rest[lo] - 1e-6) return 0
+    const over = h[hi] - h[lo] - step
+    if (over <= TALUS_TOL || underFinger(lo)) return 0
+    const q = Math.min(over / 2, cap[lo] - h[lo]) * Math.min(fade[hi], fade[lo])
+    if (q <= 0) return 0
+    h[hi] -= q
+    h[lo] += q
+    return over
+  }
+  for (let sweep = 0; sweep < DENT_SWEEPS; sweep++) {
+    let worst = 0
+    const back = sweep % 2 === 1
+    for (let jj = j0; jj <= j1; jj++) {
+      const j = back ? j1 - (jj - j0) : jj
+      for (let ii = i0; ii <= i1; ii++) {
+        const i = back ? i1 - (ii - i0) : ii
+        const k = j * n + i
+        if (!inside[k]) continue
+        if (i < i1) worst = Math.max(worst, flow(k, k + 1))
+        if (j < j1) worst = Math.max(worst, flow(k, k + n))
+      }
+    }
+    if (worst <= TALUS_TOL) break
+  }
 }
 
 /** Cells round a stamp's own area that settling may reach. */
@@ -221,6 +355,8 @@ const SETTLE_PAD = 8
 /** Most slumping sweeps per stamp; it usually settles in far fewer. */
 const TALUS_SWEEPS = 40
 const TALUS_TOL = 1e-5
+/** Dent walls get a few sweeps per stamp: enough to round them over a drag, cheap per stamp. */
+const DENT_SWEEPS = 6
 const SMOOTH_PASSES = 2
 
 /**
@@ -447,6 +583,7 @@ export function relaxStep(f: JellyField, smooth: number, decay: number): number 
       max = Math.max(max, Math.abs(next))
     }
   }
+  f.version++
   if (max < SETTLED) {
     h.set(rest)
     return 0

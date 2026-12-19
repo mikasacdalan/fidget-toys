@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { SLIME, type SlimeParams, type SlimeTexture } from '../../lib/slimeTextures'
-import { createJellyField, relaxStep, stampFinger, surfaceAt } from '../../lib/jellyField'
+import { createJellyField, relaxStep, stampFinger, surfaceAt, syncShown } from '../../lib/jellyField'
+import { approach, dragLoopTarget, popChance } from '../../lib/dragSound'
 import { capturePointer, releasePointer } from '../../lib/pointer'
-import { play, playAny } from '../../audio/sounds'
+import { play, playAny, setLoop } from '../../audio/sounds'
 import { useApp } from '../../state/store'
 import { useLive } from '../../state/live'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -16,7 +17,8 @@ import {
   createSlimeUniforms,
   createTubMaterial,
 } from './slimeMaterial'
-import { Toppings, useToppingTap } from './Toppings'
+import { Toppings, useToppingPointer } from './Toppings'
+import { FoamBeads } from './FoamBeads'
 import { createJellyGeometry, createTubFloorGeometry, createTubGeometry, intersectJellyRest, JELLY_R, jellyRestAt, TUB_FLOOR, TUB_H } from './tubGeometry'
 
 const POKE_MS = 180
@@ -35,6 +37,8 @@ const FOLD_SMOOTH = 0.15
 const FOLD_CAP_BELOW_RIM = 0.03
 const FOLD_MIN_HEADROOM = 0.08
 const WALL_MARGIN = 0.24
+/** Dent and trough walls slump to no steeper than this, so a drag leaves a rounded trough, not a cliff. */
+const DENT_MAX_SLOPE = 1.1
 /** A press starts this deep, then sinks towards the texture's full depth while held. */
 const START_DEPTH = 0.16
 /** A dent's walls curve up to just above the rest surface at the fingertip's edge. */
@@ -45,14 +49,11 @@ const HELD_MIN_SINK = 0.002
 const KEY_POKE_DEPTH = 0.3
 /** Drag stamps are spaced this share of a fingertip apart. */
 const STAMP_SPACING = 0.3
-/** A drag sound every time the finger has carved this far, and never closer than the gap. */
-const DRAG_SOUND_DIST = 0.16
-const DRAG_SOUND_GAP_MS = 40
-/** Relaxing: shapes hold still for a while after the last touch, then smooth back over ~30 s, a few steps a second. */
-const RELAX_DELAY_MS = 3000
+/** Relaxing: shapes hold still for a moment after the last touch, then slowly smooth back over ~20 s, a few steps a second. */
+const RELAX_DELAY_MS = 1500
 const RELAX_TICK_MS = 250
-const RELAX_SMOOTH = 0.3
-const RELAX_DECAY = 0.025
+const RELAX_SMOOTH = 0.35
+const RELAX_DECAY = 0.03
 /** Low quality: clear jelly becomes an opaque-ish, deeper aqua. */
 const LOW_QUALITY_TINT = new THREE.Color('#6cc8d8')
 const UP = new THREE.Vector3(0, 1, 0)
@@ -85,9 +86,6 @@ type Finger = {
   /** When the press started (ms). */
   t: number
   moved: number
-  /** Distance carved since the last drag sound, and when that sound played. */
-  soundDist: number
-  soundT: number
   /** How deep the finger had sunk at its last stamp. */
   sunk: number
 }
@@ -125,7 +123,9 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
   const fieldVersion = useRef(0)
   const modeRef = useRef(mode)
   modeRef.current = mode
-  const onToppingTap = useToppingTap()
+  const topping = useToppingPointer()
+  /** The pointer pouring a drizzle in the toppings step, tracked on a level plane at the surface. */
+  const pouring = useRef<null | { id: number; plane: THREE.Plane }>(null)
 
   const field = useMemo(
     () =>
@@ -139,6 +139,7 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
         smooth: FOLD_SMOOTH,
         capAt: (x, z) => Math.max(TUB_H - FOLD_CAP_BELOW_RIM, jellyRestAt(x, z) + FOLD_MIN_HEADROOM),
         wallMargin: WALL_MARGIN,
+        dentSlope: DENT_MAX_SLOPE,
       }),
     [],
   )
@@ -173,6 +174,10 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
   const hit = useMemo(() => new THREE.Vector3(), [])
   const local = useMemo(() => new THREE.Vector3(), [])
   const lastTouch = useRef(0)
+  /** The drag sound: distance carved since the last frame, the smoothed finger speed and the loop's loudness. */
+  const drag = useRef({ dist: 0, speed: 0, volume: 0 })
+  /** The field version last uploaded to the shader. */
+  const shownUploaded = useRef(-1)
   const relaxTimer = useRef<number | null>(null)
 
   // Low quality drops the see-through: the clear jelly turns a deeper, opaque-ish aqua.
@@ -213,7 +218,6 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
   }
 
   const fieldChanged = () => {
-    fieldTexture.needsUpdate = true
     fieldVersion.current++
     lastTouch.current = performance.now()
     startRelaxing()
@@ -226,7 +230,6 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
     relaxTimer.current = window.setInterval(() => {
       if (fingers.current.size > 0 || performance.now() - lastTouch.current < RELAX_DELAY_MS) return
       const left = relaxStep(field, RELAX_SMOOTH, RELAX_DECAY)
-      fieldTexture.needsUpdate = true
       fieldVersion.current++
       invalidate()
       if (left === 0 && relaxTimer.current !== null) {
@@ -247,12 +250,19 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
     }
   }, [reduced])
 
+  // Leaving the tub silences the drag loop.
+  useEffect(() => () => setLoop(SLIME[texture].sounds.drag, 0), [texture])
+
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     if (!mesh.current) return
     if (modeRef.current === 'toppings') {
       e.stopPropagation()
       mesh.current.worldToLocal(local.copy(e.point))
-      onToppingTap(local.x, local.z)
+      if (pouring.current === null && topping.down(local.x, local.z)) {
+        const surface = mesh.current.localToWorld(hit.set(local.x, surfaceAt(field, local.x, local.z), local.z))
+        pouring.current = { id: e.pointerId, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(UP, surface) }
+        capturePointer(e)
+      }
       return
     }
     if (fingers.current.has(e.pointerId) || fingers.current.size >= MAX_FINGERS) return
@@ -271,18 +281,22 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
       plane: new THREE.Plane().setFromNormalAndCoplanarPoint(UP, surface),
       t: now,
       moved: 0,
-      soundDist: 0,
-      soundT: now,
       sunk: 0,
     }
     fingers.current.set(e.pointerId, f)
     press(f, f.x, f.z, now)
     fieldChanged()
     markHintSeen('slime')
-    playAny(params().sounds.press)
+    playAny(params().sounds.press, 0.7)
   }
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
+    const pour = pouring.current
+    if (pour && pour.id === e.pointerId && mesh.current && e.ray.intersectPlane(pour.plane, hit)) {
+      mesh.current.worldToLocal(local.copy(hit))
+      topping.move(local.x, local.z)
+      return
+    }
     const f = fingers.current.get(e.pointerId)
     if (!f || !mesh.current || !e.ray.intersectPlane(f.plane, hit)) return
     const p = params()
@@ -301,17 +315,9 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
     f.x = local.x
     f.z = local.z
     f.moved += dist
+    // The drag loop follows how far the fingers carve each frame (see useFrame).
+    drag.current.dist += dist
     fieldChanged()
-
-    // Drag sounds while carving: the faster the finger, the more often (and a touch louder) they come.
-    f.soundDist += dist
-    const gap = nowMs - f.soundT
-    if (p.sounds.drag.length > 0 && f.soundDist > DRAG_SOUND_DIST && gap > DRAG_SOUND_GAP_MS) {
-      const speed = f.soundDist / (gap / 1000)
-      playAny(p.sounds.drag, THREE.MathUtils.clamp(0.35 + speed * 0.1, 0.35, 0.85))
-      f.soundDist = 0
-      f.soundT = nowMs
-    }
   }
 
   /** Shared by pointer up, cancel and lost capture: lifts that finger, and a quick tap becomes a poke. */
@@ -321,18 +327,33 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
     fingers.current.delete(pointerId)
     lastTouch.current = performance.now()
     const quick = performance.now() - f.t < POKE_MS && f.moved < 0.05
-    if (quick) play('poke')
-    else playAny(params().sounds.release, 0.75)
+    if (quick) play('poke', 0.8)
+    else playAny(params().sounds.release, 0.55)
     invalidate()
   }
 
+  /** Lifting the pointer that pours a drizzle ends the stream. */
+  const endPour = (pointerId: number) => {
+    if (pouring.current?.id !== pointerId) return false
+    pouring.current = null
+    topping.up()
+    return true
+  }
+
   const onUp = (e: ThreeEvent<PointerEvent>) => {
+    if (pouring.current?.id === e.pointerId) {
+      releasePointer(e)
+      endPour(e.pointerId)
+      return
+    }
     if (!fingers.current.has(e.pointerId)) return
     releasePointer(e)
     endPress(e.pointerId)
   }
 
-  const onLostCapture = (e: ThreeEvent<PointerEvent>) => endPress(e.pointerId)
+  const onLostCapture = (e: ThreeEvent<PointerEvent>) => {
+    if (!endPour(e.pointerId)) endPress(e.pointerId)
+  }
 
   useEffect(() => {
     if (primaryTick === lastTick.current) return
@@ -341,7 +362,13 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
       // Space adds the current topping somewhere near the middle.
       const a = Math.random() * Math.PI * 2
       const r = Math.random() * 0.9
-      onToppingTap(Math.cos(a) * r, Math.sin(a) * r)
+      // (The drizzle needs a hold; space pours a short one.)
+      const x = Math.cos(a) * r
+      const z = Math.sin(a) * r
+      if (topping.down(x, z)) {
+        topping.move(x + 0.4, z + 0.2)
+        window.setTimeout(() => topping.up(), 500)
+      }
       return
     }
     const p = params()
@@ -365,11 +392,32 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
         if (p.maxDepth - f.sunk > HELD_MIN_SINK) moving = true
         if (depthAfter(p, now - f.t) - f.sunk < HELD_MIN_SINK) continue
         press(f, f.x, f.z, now)
-        fieldTexture.needsUpdate = true
         fieldVersion.current++
       }
       lastTouch.current = now
     }
+
+    // The drawn surface is a soft blur of the field, worked out at most once a frame.
+    if (shownUploaded.current !== field.version) {
+      syncShown(field)
+      fieldTexture.needsUpdate = true
+      shownUploaded.current = field.version
+    }
+
+    // One continuous wet drag sound: loudness and rate follow the fingers' speed, easing out when
+    // they stop, with an air-bubble pop now and then.
+    const d = drag.current
+    const step = THREE.MathUtils.clamp(dt, 1 / 240, 0.1)
+    const instant = d.dist / step
+    d.dist = 0
+    d.speed += (instant - d.speed) * (1 - Math.exp(-step / 0.05))
+    if (fingers.current.size === 0) d.speed = Math.min(d.speed, instant)
+    const sounds = params().sounds
+    const target = dragLoopTarget(d.speed, sounds.voice)
+    d.volume = approach(d.volume, target.volume, step)
+    setLoop(sounds.drag, d.volume, target.rate)
+    if (sounds.pops.length > 0 && Math.random() < popChance(d.speed, step, sounds.voice)) playAny(sounds.pops, 0.3)
+    if (d.volume > 0) moving = true
 
     if (moving) state.invalidate()
   })
@@ -397,6 +445,7 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
           raycast={() => null}
         />
       ))}
+      {texture === 'crunchy' && <FoamBeads field={field} fieldVersion={fieldVersion} radius={JELLY_R - 0.06} />}
       <Toppings field={field} fieldVersion={fieldVersion} />
       <mesh geometry={floorGeometry} material={floorMaterial} raycast={() => null} />
       <mesh geometry={tubGeometry} material={tubMaterial} raycast={() => null} />
