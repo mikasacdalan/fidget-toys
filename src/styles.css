@@ -161,7 +161,14 @@ button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; bor
 
 .reset-btn { color: var(--ink-soft); min-height: 44px; min-width: 44px; padding: 0 12px; transition: opacity 200ms ease; }
 .reset-btn:disabled { opacity: 0.35; cursor: default; }
-@media (prefers-reduced-motion: reduce) { .reset-btn, .quiet-btn { transition: none; } }
+/* The pop-it's footer: three small shape icons and reset, on one line. */
+.popit-controls { display: flex; align-items: center; gap: 4px; }
+.shapes { display: flex; }
+.shape-btn { width: 40px; height: 44px; display: grid; place-items: center; color: var(--ink-soft); border-radius: 999px; position: relative; transition: color 200ms ease; }
+.shape-btn svg { width: 18px; height: 18px; }
+.shape-btn[aria-pressed='true'] { color: var(--ink); }
+.shape-btn[aria-pressed='true']::after { content: ''; position: absolute; bottom: 5px; width: 3px; height: 3px; border-radius: 50%; background: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .reset-btn, .quiet-btn, .shape-btn { transition: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   body, .hint { transition: none; }

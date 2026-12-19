@@ -23,7 +23,7 @@ Status: planned. Nothing built yet.
   - Clear slime: clear aqua "ramune" jelly, see-through with soft refraction, a glassy wet top and a few tiny suspended air bubbles. Thick parts read bluer.
   - Crunchy slime: pale pink, packed with tiny foam beads that show as a bumpy beaded top (only on the top: the jelly's sides, seen through the tub wall, are plain). The beads ride the surface, so a press dimples them and a drag parts them.
   - The charm dispensers: warm, muted clay bodies with cream star knobs on an oat tray, clearly apart from the white rug.
-  - Pop-it: dusty pink soft-touch silicone with a faint sheen and soft, realistic shadows.
+  - Pop-it: soft-touch silicone with a faint sheen and soft, realistic shadows, in muted, slightly dusty pastels: dusty pink (round), butter, rose and lavender bands (popsicle), rose flesh and mint rind (watermelon). Where bands meet they blend softly, a little marbled.
   - Spinner: one soft, rounded tri-lobe body in near-black soft-touch rubber (matte, with a faint sheen on the rounded edges). Each lobe has a flat disc face inside a thin groove ring, and the centre cap is a raised two-tier rubber button. No chrome, no gloss.
 - **Palette:** muted, with one soft accent per toy, such as sage, clay, oat or dusty blue.
 - **Backdrop:** warm off-white studio, slightly tinted per toy, with a soft contact shadow under the toy.
@@ -76,9 +76,13 @@ Each base changes how deep and how fast a finger sinks, how the folds spread, an
 
 ### Pop-it
 
-- One shape: a round sheet of 28 bubbles in rows of 3, 5, 6, 6, 5 and 3, with thin ridges between the rows and a raised rim, in a dusty pastel pink.
+- Three shapes, each with thin ridges between its rows and the same raised, rounded rim (data in `src/lib/popLayout.ts`):
+  - **Round:** 28 bubbles in rows of 3, 5, 6, 6, 5 and 3, in a dusty pastel pink.
+  - **Popsicle:** an ice lolly with a rounded top, a bite out of the top-left corner and a stick. Rows of 2, 4, 5, 5, 5, 5, 5, then one bubble on the stick (32). Butter, rose and lavender bands from the top, and a butter stick.
+  - **Watermelon:** a slice pointing up. Rose flesh in rows of 2, 4, 5, 6 and 4, then a curved mint rind behind a curved ridge, holding 8 bubbles along its arc (29).
+- Three small shape icons beside "reset" in the footer pick the shape. The choice is saved; switching starts a fresh sheet (popped bubbles are not kept per shape). Each shape is drawn at its own size so all three fit the same framing, and presses its own footprint into the rug.
 - Tap a bubble to pop it. Drag across bubbles to pop several at once.
-- When every bubble is popped, it flips over automatically with a soft animation, so you can pop the other side.
+- When every bubble is popped, it flips over side to side with a soft animation, so you can pop the other side. The far side is the mirror image (the popsicle's bite moves to the other corner).
 
 ### Spinner
 
@@ -104,6 +108,7 @@ Each base changes how deep and how fast a finger sinks, how the folds spread, an
 Stored in localStorage:
 - The last toy used.
 - Sound on or off.
+- The pop-it's shape.
 - The last finished slime (its base, charms, glitter and drizzle streams). Older saves still load: "glossy" reads as clear, and an old drizzle spot comes back as its zigzag stream.
 
 The pop-it starts fresh every visit. A fresh sheet is part of the fun.

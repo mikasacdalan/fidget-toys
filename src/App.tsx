@@ -10,7 +10,8 @@ import { useKeyboard } from './hooks/useKeyboard'
 import { useAspect } from './hooks/useAspect'
 import { Dock } from './ui/Dock'
 import { Hint } from './ui/Hint'
-import { ResetButton } from './ui/ResetButton'
+import { PopItControls } from './ui/PopItControls'
+import { popFloor, POP_LAYOUTS } from './lib/popLayout'
 import { SoundToggle } from './ui/SoundToggle'
 import { SlimeSteps } from './ui/SlimeSteps'
 
@@ -19,6 +20,8 @@ export function App() {
   const soundOn = useApp((s) => s.soundOn)
   const step = useBuild((s) => s.build.step)
   const aspect = useAspect()
+  const popitVariant = useApp((s) => s.popitVariant)
+  const floor = toy === 'popit' ? popFloor(POP_LAYOUTS[popitVariant]) : floorFor(toy, step, aspect)
 
   useKeyboard()
 
@@ -33,7 +36,7 @@ export function App() {
 
   return (
     <div className="app" data-toy={toy}>
-      <Stage toy={toy} floor={floorFor(toy, step, aspect)}>
+      <Stage toy={toy} floor={floor}>
         <ToyMount key={toy}>
           <ToyView toy={toy} />
         </ToyMount>
@@ -47,7 +50,7 @@ export function App() {
       <Hint />
       <footer className="bottom">
         {toy === 'slime' && <SlimeSteps />}
-        {toy === 'popit' && <ResetButton />}
+        {toy === 'popit' && <PopItControls />}
         <Dock />
       </footer>
     </div>

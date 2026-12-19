@@ -42,6 +42,14 @@ describe('App', () => {
     expect(screen.queryByRole('list', { name: 'Slime steps' })).toBeNull()
   })
 
+  it('shows the pop-it shapes and reset only on the pop-it', () => {
+    render(<App />)
+    expect(screen.queryByRole('group', { name: 'Pop-it shape' })).toBeNull()
+    act(() => useApp.getState().setToy('popit'))
+    expect(screen.getByRole('group', { name: 'Pop-it shape' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'reset' })).toBeInTheDocument()
+  })
+
   it('Enter moves the slime build on once the step allows it', () => {
     render(<App />)
     fireEvent.keyDown(window, { key: 'Enter' })
