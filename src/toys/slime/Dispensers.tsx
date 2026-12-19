@@ -106,8 +106,14 @@ function newPose(rand: () => number, kind: CharmKind): Pose {
 const GLOBE_BOX: Globe = { kind: 'globe', x: 0, y: GLOBE_Y, z: BASE_Z, r: GLOBE_R - 0.012, floorY: BASE_H }
 const CUP_BOX: Cup = { kind: 'cup', x: 0, z: CUP_Z, floorY: 0.012, topY: CUP_H, rFloor: CUP_FLOOR_R - 0.014, rTop: CUP_TOP_R - 0.02 }
 
+/** Settled heaps, by dispenser: settling is the costly part of showing the shelf, so it runs once. */
+const heaps = new Map<string, { bodies: Body[]; poses: Pose[] }>()
+
 /** A globe's heap, dropped in loosely and settled to rest at the bottom. Same every time per dispenser. */
-function fillGlobe(kind: CharmKind, seed: number): { world: World; poses: Pose[] } {
+function settledHeap(kind: CharmKind, seed: number): { bodies: Body[]; poses: Pose[] } {
+  const key = `${kind}:${seed}`
+  const hit = heaps.get(key)
+  if (hit) return hit
   const rand = rng(seed)
   const [rx, ry] = halfSize(kind)
   const world: World = { box: GLOBE_BOX, bodies: [] }
@@ -119,7 +125,21 @@ function fillGlobe(kind: CharmKind, seed: number): { world: World; poses: Pose[]
     poses.push(newPose(rand, kind))
   }
   settle(world, 8)
-  return { world, poses }
+  const heap = { bodies: world.bodies, poses }
+  heaps.set(key, heap)
+  return heap
+}
+
+/** A fresh copy of a dispenser's settled heap, to dispense from. */
+function fillGlobe(kind: CharmKind, seed: number): { world: World; poses: Pose[] } {
+  const heap = settledHeap(kind, seed)
+  const bodies = heap.bodies.map((b) => ({ ...b, p: [...b.p] as Body['p'], v: [...b.v] as Body['v'] }))
+  return { world: { box: GLOBE_BOX, bodies }, poses: heap.poses.map((q) => ({ ...q })) }
+}
+
+/** Settles every dispenser's heap ahead of time (when the page is idle), so the shelf shows at once. */
+export function warmDispensers(): void {
+  CHARM_KINDS.forEach((kind, i) => settledHeap(kind, i * 97 + 13))
 }
 
 const _m = new THREE.Matrix4()

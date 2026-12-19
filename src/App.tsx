@@ -17,6 +17,7 @@ import { PopItNav } from './ui/PopItNav'
 import { ResetButton } from './ui/ResetButton'
 import { SoundToggle } from './ui/SoundToggle'
 import { SlimeSteps } from './ui/SlimeSteps'
+import { warmDispensers } from './toys/slime/Dispensers'
 
 /** The slime step whose floor a shown slime stage stands on. */
 const STAGE_STEP: Record<string, Step> = { charms: 'charms', material: 'material', tub: 'toppings' }
@@ -35,6 +36,14 @@ export function App() {
   // Ask the canvas for the scene the controls now point at; it eases over to it.
   const target = sceneKey(toy, popitVariant, step)
   useEffect(() => useScene.getState().request(target), [target])
+
+  // Do the shelf's one costly bit of setup while the page is idle, so switching to it is instant.
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 600))
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout
+    const id = idle(() => warmDispensers())
+    return () => cancel(id)
+  }, [])
 
   // The canvas (camera, rug, toy) follows the scene shown, which lags the controls by a fade.
   const shown = parseScene(shownKey)

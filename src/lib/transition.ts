@@ -27,12 +27,12 @@ export type Transition = {
 }
 
 export const DURATIONS: Record<Style, { out: number; in: number }> = {
-  toy: { out: 0.25, in: 0.3 },
-  shape: { out: 0.15, in: 0.2 },
-  step: { out: 0.2, in: 0.28 },
+  toy: { out: 0.12, in: 0.22 },
+  shape: { out: 0.1, in: 0.18 },
+  step: { out: 0.12, in: 0.2 },
 }
 /** With reduced motion: plain, quick fades. */
-export const REDUCED = { out: 0.1, in: 0.12 }
+export const REDUCED = { out: 0.08, in: 0.1 }
 
 /** The slime's scene: the tub stays put from toppings to play. */
 export type SlimeStage = 'charms' | 'material' | 'tub'

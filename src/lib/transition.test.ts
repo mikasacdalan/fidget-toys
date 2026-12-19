@@ -45,15 +45,15 @@ describe('transition', () => {
     expect(s.phase).toBe('idle')
   })
 
-  it('takes about 250 ms out and 300 ms in for a toy', () => {
+  it('takes about 120 ms out and 220 ms in for a toy', () => {
     let s = request(createTransition('spinner', true), 'slime:charms')
-    s = advance(s, 0.24)
+    s = advance(s, 0.11)
     expect(s.phase).toBe('out')
     s = advance(s, 0.02)
     expect(s.phase).toBe('in')
-    s = advance(s, 0.28)
+    s = advance(s, 0.2)
     expect(s.phase).toBe('in')
-    s = advance(s, 0.02)
+    s = advance(s, 0.03)
     expect(s.phase).toBe('idle')
   })
 

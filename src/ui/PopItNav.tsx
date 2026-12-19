@@ -70,7 +70,7 @@ export function PopItNav() {
       }}
     >
       <svg viewBox="0 0 20 20" aria-hidden="true">
-        <path d={glyph} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        <path d={glyph} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </button>
   )
