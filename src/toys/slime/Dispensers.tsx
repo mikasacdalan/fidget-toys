@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
-import { CHARM_KINDS, MAX_CHARMS, rng, type CharmKind } from '../../lib/diySlime'
+import { CHARM_KINDS, cupFull, MAX_CHARMS, rng, type CharmKind } from '../../lib/diySlime'
 import { aimAt, body, settle, stepWorld, wakeAll, type Body, type Cup, type Globe, type World } from '../../lib/charmFall'
+import { dropHeard, holdOver, holdStep, startHold, type Hold } from '../../lib/dispenseHold'
 import { shelfLayout } from '../../lib/shelf'
 import { play, playAny } from '../../audio/sounds'
 import { useBuild } from '../../state/build'
@@ -38,9 +39,9 @@ const IN_GLOBE = 22
 /** Charms here are drawn this much bigger than their base size, so they read clearly. */
 const SCALE = 1.25
 /** A knob turn takes this long; the dropped charms leave the chute this far apart. */
-const TURN_S = 0.32
-const DROP_DELAY_S = 0.05
-const DROP_STAGGER_S = 0.07
+const TURN_S = 0.22
+const DROP_DELAY_S = 0.02
+const DROP_STAGGER_S = 0.05
 /** Charm-drop sounds, recorded: beads poured onto slime. */
 const DROP_SOUNDS = ['charm-drop-1', 'charm-drop-2', 'charm-drop-3'] as const
 
@@ -140,10 +141,13 @@ function writeInstances(mesh: THREE.InstancedMesh, bodies: Body[], poses: Pose[]
   mesh.instanceMatrix.needsUpdate = true
 }
 
+/** When a charm landing was last heard (s), across all the dispensers. */
+let lastDropHeard = -Infinity
+
 /** A charm on its way out: leaves the chute at `at` (seconds, performance clock). */
 type Pending = { at: number }
 
-function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: number; inCup: number; spot: [number, number] }) {
+function Dispenser({ kind, index, inCup, spot, hold }: { kind: CharmKind; index: number; inCup: number; spot: [number, number]; hold: HoldApi }) {
   const invalidate = useThree((s) => s.invalidate)
   const reduced = useReducedMotion()
   const send = useBuild((s) => s.send)
@@ -178,7 +182,7 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
     const a = s.rand() * Math.PI * 2
     const r = Math.sqrt(s.rand()) * 0.09
     const to: [number, number, number] = [Math.cos(a) * r, CUP_H * 0.45, CUP_Z + Math.sin(a) * r]
-    s.cup.bodies.push(body(from, rx, ry, aimAt(from, to, 0.6)))
+    s.cup.bodies.push(body(from, rx, ry, aimAt(from, to, 0.25)))
     const pose = newPose(s.rand, kind)
     pose.tumble = 2 + s.rand() * 2
     s.cupPoses.push(pose)
@@ -212,11 +216,15 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
     invalidate()
   }
   useDispenseKey(index, dispense)
+  hold.turners[index] = dispense
 
+  // Press to start dispensing; held, it keeps going, from whichever dispenser the pointer is over.
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
-    dispense()
+    hold.down(e.pointerId, index)
   }
+  const onOver = (e: ThreeEvent<PointerEvent>) => hold.over(e.pointerId, index)
+  const onOut = (e: ThreeEvent<PointerEvent>) => hold.out(e.pointerId, index)
 
   useFrame((state, dt) => {
     let moving = false
@@ -242,7 +250,11 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
       // Each charm is heard as it lands in the cup.
       if (b.entered && !s.heard.has(b) && b.p[1] < CUP_H * 0.7) {
         s.heard.add(b)
-        playAny(DROP_SOUNDS, 0.45, (spot[0] / 2.4) * 0.6)
+        // A stream of charms is heard at a limited rate, so it never gets loud.
+        if (dropHeard(lastDropHeard, now, Math.random())) {
+          lastDropHeard = now
+          playAny(DROP_SOUNDS, 0.4 + Math.random() * 0.1, (spot[0] / 2.4) * 0.6, 0.93 + Math.random() * 0.14)
+        }
       }
       const pose = s.cupPoses[k]
       if (pose.tumble === 0) return
@@ -259,7 +271,7 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
   return (
     <group position={[spot[0], TRAY_TOP, spot[1]]}>
       {/* One plain hit target for the whole dispenser and its cup. */}
-      <mesh position={[0, 0.7, 0.05]} visible={false} onPointerDown={onDown}>
+      <mesh position={[0, 0.7, 0.05]} visible={false} onPointerDown={onDown} onPointerOver={onOver} onPointerOut={onOut}>
         <cylinderGeometry args={[0.5, 0.5, 1.45, 12]} />
       </mesh>
       <mesh geometry={BASE_GEOMETRY} material={BODY} position={[0, 0, BASE_Z]} raycast={NO_RAYCAST} castShadow />
@@ -276,6 +288,75 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
       <instancedMesh ref={cupMesh} args={[CHARM_GEOMETRY[kind], CHARM_MATERIAL[kind], MAX_CHARMS]} raycast={NO_RAYCAST} frustumCulled={false} castShadow />
     </group>
   )
+}
+
+type HoldApi = {
+  /** Each dispenser's knob turn, by index. */
+  turners: (() => void)[]
+  down: (pointerId: number, index: number) => void
+  over: (pointerId: number, index: number) => void
+  out: (pointerId: number, index: number) => void
+}
+
+/**
+ * Press and hold: the knob under the pointer turns at once and then every HOLD_EVERY_S while the
+ * pointer stays down, from whichever dispenser it is over (see dispenseHold). Lifting the pointer,
+ * anywhere, stops it; so do full cups. Works the same with a mouse, a trackpad or a finger: the
+ * canvas keeps getting the moves (touch-action none), so moving onto another dispenser is seen.
+ */
+function useDispenseHold(): HoldApi {
+  const invalidate = useThree((s) => s.invalidate)
+  const state = useRef<{ id: number; hold: Hold } | null>(null)
+  const api = useMemo<HoldApi>(
+    () => ({
+      turners: [],
+      down: (id, index) => {
+        if (state.current) return
+        state.current = { id, hold: startHold(index, performance.now() / 1000) }
+        invalidate()
+      },
+      over: (id, index) => {
+        if (state.current?.id === id) holdOver(state.current.hold, index, performance.now() / 1000)
+      },
+      out: (id, index) => {
+        const st = state.current
+        if (st?.id === id && st.hold.target === index) holdOver(st.hold, null, performance.now() / 1000)
+      },
+    }),
+    [invalidate],
+  )
+  useEffect(() => {
+    const up = (e: PointerEvent) => {
+      if (state.current?.id === e.pointerId) state.current = null
+    }
+    const stop = () => {
+      state.current = null
+    }
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    window.addEventListener('blur', stop)
+    return () => {
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      window.removeEventListener('blur', stop)
+      state.current = null
+    }
+  }, [])
+  useFrame((three) => {
+    const st = state.current
+    if (!st) return
+    const b = useBuild.getState().build
+    const can = b.step === 'charms' && !cupFull(b)
+    if (!can) {
+      // Full: let go, and the build moves on by itself.
+      state.current = null
+      return
+    }
+    const k = holdStep(st.hold, performance.now() / 1000, can)
+    if (k !== null) api.turners[k]?.()
+    three.invalidate()
+  })
+  return api
 }
 
 /** Space turns the dispensers' knobs in turn. */
@@ -301,12 +382,13 @@ export function Dispensers() {
   const size = useThree((s) => s.size)
   const layout = shelfLayout(size.width / size.height)
   const counts = useMemo(() => CHARM_KINDS.map((k) => cup.filter((c) => c === k).length), [cup])
+  const hold = useDispenseHold()
   // A little bigger than life, so the shelf fills the view like the other toys.
   return (
     <group scale={layout.scale}>
       <RoundedBox args={[layout.trayW, TRAY_TOP, layout.trayD]} radius={0.035} smoothness={3} position={[0, TRAY_TOP / 2, 0]} material={TRAY_MATERIAL} raycast={NO_RAYCAST} castShadow receiveShadow />
       {CHARM_KINDS.map((kind, i) => (
-        <Dispenser key={kind} kind={kind} index={i} spot={layout.spots[i]} inCup={counts[i]} />
+        <Dispenser key={kind} kind={kind} index={i} spot={layout.spots[i]} inCup={counts[i]} hold={hold} />
       ))}
     </group>
   )
