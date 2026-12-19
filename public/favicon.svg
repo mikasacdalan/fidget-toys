@@ -1,22 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="16" fill="#f3efe8"/>
-  <g transform="translate(32 36) rotate(0)">
-    <g fill="#2f2e2b" stroke="#2f2e2b" stroke-width="13" stroke-linecap="round">
+  <style>
+    .body { fill: #2f2e2b; stroke: #2f2e2b; }
+    .cap { fill: #d9d4cb; }
+    .hub { fill: #f3efe8; }
+    @media (prefers-color-scheme: dark) {
+      .body { fill: #e8e4dc; stroke: #e8e4dc; }
+      .cap { fill: #9c978e; }
+      .hub { fill: #5a5852; }
+    }
+  </style>
+  <g transform="translate(32 35.4) scale(1.2)">
+    <g class="body" stroke-width="13" stroke-linecap="round">
       <line x1="0" y1="0" x2="0" y2="-15.5"/>
       <line x1="0" y1="0" x2="13.4" y2="7.75"/>
       <line x1="0" y1="0" x2="-13.4" y2="7.75"/>
     </g>
-    <g fill="#2f2e2b">
+    <g class="body" stroke="none">
       <circle cx="0" cy="-15.5" r="11.5"/>
       <circle cx="13.4" cy="7.75" r="11.5"/>
       <circle cx="-13.4" cy="7.75" r="11.5"/>
       <circle r="10"/>
     </g>
-    <g fill="#d9d4cb">
+    <g class="cap">
       <circle cx="0" cy="-15.5" r="5.5"/>
       <circle cx="13.4" cy="7.75" r="5.5"/>
       <circle cx="-13.4" cy="7.75" r="5.5"/>
     </g>
-    <circle r="5" fill="#f3efe8"/>
+    <circle class="hub" r="5"/>
   </g>
 </svg>
