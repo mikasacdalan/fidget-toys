@@ -4,7 +4,8 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { Html, RoundedBox } from '@react-three/drei'
 import { MATERIALS } from '../../lib/diySlime'
 import { SLIME } from '../../lib/slimeTextures'
-import { play } from '../../audio/sounds'
+import { play, playAny, setLoop } from '../../audio/sounds'
+import type { LoopName } from '../../audio/soundNames'
 import { beadLayout } from '../../lib/foamBeads'
 import { BEAD_GEOMETRY, BEAD_MATERIAL, BEAD_TONES } from './FoamBeads'
 import { useBuild } from '../../state/build'
@@ -61,7 +62,7 @@ const MOUND_BEADS = (() => {
   })
 })()
 /** The stir sound starts as the spatula dips in. */
-const STIR_SOUND_DELAY_MS = 180
+const STIR_SOUND_DELAY_S = 0.12
 
 /** The scoop of slime: a soft, low mound that fills the bottom of the bowl. */
 const MOUND_GEOMETRY = (() => {
@@ -117,21 +118,19 @@ export function MixBowl() {
     invalidate()
   }, [invalidate])
 
-  const stirTimer = useRef<number | null>(null)
-  useEffect(() => () => {
-    if (stirTimer.current !== null) window.clearTimeout(stirTimer.current)
-  }, [])
-  /** A slow stir: the spatula's sweep, with one quiet smear under it (never piled up). */
-  const stir = (soundDelay = STIR_SOUND_DELAY_MS) => {
+  /** The stir loop playing now (one per base), so a change of base or leaving can stop it. */
+  const stirLoop = useRef<LoopName | null>(null)
+  const stopStir = () => {
+    if (stirLoop.current) setLoop(stirLoop.current, 0)
+    stirLoop.current = null
+  }
+  useEffect(() => stopStir, [])
+  /** A slow stir: the spatula's sweep, heard as the base's own stir sound for as long as it moves. */
+  const stir = () => {
     const m = mix.current
-    // Already stirring: let it finish rather than restarting the sound.
+    // Already stirring: carry on rather than restarting.
     if (m.t > 0 && m.t < 0.6) return
     m.t = reduced ? 1 : 0
-    if (stirTimer.current !== null) window.clearTimeout(stirTimer.current)
-    stirTimer.current = window.setTimeout(() => {
-      stirTimer.current = null
-      play('stir', 0.3)
-    }, soundDelay)
     invalidate()
   }
 
@@ -152,8 +151,9 @@ export function MixBowl() {
     lastMaterial.current = material
     // A soft plop of the base landing in the bowl, then the stir.
     play('base-plop', 0.45)
+    stopStir()
     mix.current.t = 1
-    stir(STIR_SOUND_DELAY_MS + 220)
+    stir()
   }, [material])
 
   // Space chooses the next base.
@@ -190,6 +190,19 @@ export function MixBowl() {
     if (m.t < 1) {
       m.t = Math.min(1, m.t + step / MIX_S)
       moving = true
+    }
+    // The stir sound follows the spatula: in as it dips, loudest mid-sweep, out as it comes to rest.
+    if (material) {
+      const loop = SLIME[material].sounds.stir
+      const sweep = m.t < 1 ? Math.sin(Math.PI * m.t) : 0
+      const sound = Math.max(0, (m.t - STIR_SOUND_DELAY_S / MIX_S) / (1 - STIR_SOUND_DELAY_S / MIX_S))
+      const vol = m.t < 1 ? 0.5 * Math.min(1, sound * 4) * (0.35 + 0.65 * sweep) : 0
+      if (stirLoop.current !== loop) stopStir()
+      stirLoop.current = vol > 0 ? loop : null
+      setLoop(loop, vol, 0.85 + 0.2 * sweep)
+      // Small wet pops and squelches (or bead crackles) now and then under the spatula.
+      const pops = SLIME[material].sounds.pops
+      if (vol > 0 && pops.length > 0 && Math.random() < step * 2.2 * sweep) playAny(pops, 0.18, (Math.random() - 0.5) * 0.5, 0.9 + Math.random() * 0.2)
     }
     // Stirring: the mound turns and wobbles, the spatula sweeps round twice, then rests on the rim.
     const s = m.t
