@@ -137,7 +137,7 @@ button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; bor
 .shape-nav:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: 2px; }
 /* While a scene eases out, the canvas takes no input: it goes to the scene coming in. */
 .app[data-phase='out'] .stage { pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .rail-btn, .card-btn, .shape-nav { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rail-btn, .card-btn, .card-back, .shape-nav { transition: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   body { transition: none; }
@@ -169,6 +169,12 @@ button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; bor
 .card-text { margin: 0; color: var(--ink); line-height: 1.4; }
 .card-note { color: var(--ink-soft); }
 .card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.card-back + * { margin-left: auto; }
+/* Back to the step before: a round outline button on the left, like the one way on sits right. */
+.card-back { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 999px; border: 1px solid rgba(59, 58, 54, 0.35); color: var(--ink); transition: background-color 200ms ease; }
+.card-back svg { width: 16px; height: 16px; }
+.card-back:hover { background: rgba(59, 58, 54, 0.06); }
+.card-back:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: 2px; }
 .card-btn {
   min-height: 32px;
   min-width: 56px;

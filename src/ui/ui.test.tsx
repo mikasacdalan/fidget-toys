@@ -82,6 +82,17 @@ describe('slime card and steps', () => {
   const steps = () => within(screen.getByRole('list', { name: 'Slime steps' }))
   const current = () => steps().getAllByRole('button').findIndex((b) => b.getAttribute('aria-current') === 'step')
 
+  it('the card has a back button from the second step on, keeping what was made', () => {
+    render(<InfoCard />)
+    expect(screen.queryByRole('button', { name: /^back to/ })).toBeNull()
+    act(() => useBuild.getState().send({ type: 'dispense', kind: 'star' }))
+    act(() => useBuild.getState().send({ type: 'next' }))
+    expect(screen.getByText('pick your material')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'back to charms' }))
+    expect(screen.getByText('pick your charms')).toBeInTheDocument()
+    expect(useBuild.getState().build.cup.length).toBeGreaterThan(0)
+  })
+
   it('walks the four steps: the card holds the instruction and action, the column the steps', () => {
     render(
       <>

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { canAdvance, MATERIALS, MAX_CHARMS, STEP_HINT } from '../lib/diySlime'
+import { canAdvance, MATERIALS, MAX_CHARMS, STEP_HINT, STEPS } from '../lib/diySlime'
 import { POP_LAYOUTS } from '../lib/popLayout'
 import { SLIME } from '../lib/slimeTextures'
 import { TOY_META } from '../lib/toys'
@@ -11,12 +11,17 @@ const blurAfterClick = (e: React.MouseEvent<HTMLButtonElement>) => {
   if (e.detail > 0) e.currentTarget.blur()
 }
 
-function Card({ title, children, action }: { title?: string; children: ReactNode; action?: ReactNode }) {
+function Card({ title, children, action, back }: { title?: string; children: ReactNode; action?: ReactNode; back?: ReactNode }) {
   return (
     <section className="card" aria-label="Instructions">
       {title && <p className="card-title">{title}</p>}
       <div className="card-body">{children}</div>
-      {action && <div className="card-actions">{action}</div>}
+      {(action || back) && (
+        <div className="card-actions">
+          {back}
+          {action}
+        </div>
+      )}
     </section>
   )
 }
@@ -42,6 +47,24 @@ function SlimeCard() {
       </button>
     </>
   )
+  const i = STEPS.indexOf(build.step)
+  const back =
+    i > 0 ? (
+      <button
+        type="button"
+        className="card-back"
+        aria-label={`back to ${STEPS[i - 1]}`}
+        title={`back to ${STEPS[i - 1]}`}
+        onClick={(e) => {
+          send({ type: 'goto', step: STEPS[i - 1] })
+          blurAfterClick(e)
+        }}
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M12 4.5 6.5 10l5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+    ) : undefined
   switch (build.step) {
     case 'charms':
       return (
@@ -57,7 +80,7 @@ function SlimeCard() {
     case 'material': {
       const m = build.material
       return (
-        <Card action={next('next')}>
+        <Card back={back} action={next('next')}>
           <p className="card-text">pick your material</p>
           <div className="swatches" role="group" aria-label="Slime base">
             {MATERIALS.map((k) => (
@@ -81,7 +104,7 @@ function SlimeCard() {
     }
     case 'toppings':
       return (
-        <Card action={next('done')}>
+        <Card back={back} action={next('done')}>
           <p className="card-text">add your toppings</p>
           <p className="card-note">{STEP_HINT.toppings}</p>
         </Card>
@@ -89,6 +112,7 @@ function SlimeCard() {
     case 'play':
       return (
         <Card
+          back={back}
           action={
             <button
               type="button"
