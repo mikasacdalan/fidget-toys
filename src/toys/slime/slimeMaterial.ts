@@ -44,6 +44,7 @@ uniform float uFloor;
 attribute float aT;
 attribute float aTop;
 varying vec3 vRest;
+varying float vTop;
 
 float jTexel(ivec2 c) {
   int last = int(uN) - 1;
@@ -85,12 +86,15 @@ const BEGIN = /* glsl */ `
 #include <begin_vertex>
 transformed.y = uFloor + (jH - uFloor) * aT;
 vRest = transformed;
+vTop = aTop;
 `
 
 const FRAG_HEAD = /* glsl */ `
 #include <common>
 uniform float uCrunch;
 varying vec3 vRest;
+// 1 on the top surface, below 1 on the jelly's sides (seen through the tub wall).
+varying float vTop;
 
 vec3 beadHash(vec3 c) {
   c = vec3(dot(c, vec3(127.1, 311.7, 74.7)), dot(c, vec3(269.5, 183.3, 246.1)), dot(c, vec3(113.5, 271.9, 124.6)));
@@ -124,7 +128,8 @@ vec4 foamBead(vec3 p) {
 
 const FRAG_COLOR = /* glsl */ `
 #include <color_fragment>
-vec4 sBead = uCrunch > 0.001 ? foamBead(vRest) : vec4(0.0);
+// Beads only on the top surface: the sides, seen through the tub wall, stay plain.
+vec4 sBead = uCrunch > 0.001 && vTop > 0.999 ? foamBead(vRest) : vec4(0.0);
 diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb * 1.08 + 0.03, vec3(1.0)), uCrunch * sBead.w);
 `
 
