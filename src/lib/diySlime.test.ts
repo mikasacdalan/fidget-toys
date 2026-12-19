@@ -272,3 +272,27 @@ describe('slime hint', () => {
     expect(slimeHint(b, true).visible).toBe(false)
   })
 })
+
+describe('going back a step', () => {
+  it('goes back to an earlier step only, keeping what was made', () => {
+    let b = createBuild(3)
+    b = reduceBuild(b, { type: 'dispense', kind: 'star' })
+    b = reduceBuild(b, { type: 'next' })
+    b = reduceBuild(b, { type: 'chooseMaterial', material: 'clear' })
+    b = reduceBuild(b, { type: 'next' })
+    b = reduceBuild(b, { type: 'sprinkle', x: 0, z: 0, seed: 1 })
+    expect(b.step).toBe('toppings')
+    // Not forward, not to the same step.
+    expect(reduceBuild(b, { type: 'goto', step: 'play' })).toBe(b)
+    expect(reduceBuild(b, { type: 'goto', step: 'toppings' })).toBe(b)
+    const back = reduceBuild(b, { type: 'goto', step: 'charms' })
+    expect(back.step).toBe('charms')
+    expect(back.cup).toEqual(b.cup)
+    expect(back.material).toBe('clear')
+    expect(back.sprinkles).toEqual(b.sprinkles)
+    // More charms can be added, and the way on is as before.
+    const more = reduceBuild(back, { type: 'dispense', kind: 'heart' })
+    expect(more.cup.length).toBe(b.cup.length + 2)
+    expect(reduceBuild(reduceBuild(more, { type: 'next' }), { type: 'next' }).step).toBe('toppings')
+  })
+})

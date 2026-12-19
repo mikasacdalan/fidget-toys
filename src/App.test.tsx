@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./scene/Stage', () => ({ Stage: () => null }))
@@ -52,9 +52,32 @@ describe('App', () => {
     act(() => useApp.getState().setToy('popit'))
     expect(screen.getByRole('button', { name: 'next shape' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'previous shape' })).toBeInTheDocument()
-    // Reset sits up top with the sound toggle, not in the footer over the dock.
-    expect(screen.getByRole('banner')).toContainElement(screen.getByRole('button', { name: 'reset' }))
+    // Reset sits in the right-hand column, not in the header or beside the dock.
+    expect(screen.getByRole('button', { name: 'reset' }).closest('.rail')).not.toBeNull()
+    expect(screen.getByRole('banner')).not.toContainElement(screen.getByRole('button', { name: 'reset' }))
+    // The dock is alone in the footer: three toys and nothing else.
     expect(screen.getByRole('contentinfo').querySelectorAll('button')).toHaveLength(3)
+    // The instruction card names the shape.
+    expect(within(screen.getByRole('region', { name: 'Instructions' })).getByText('round')).toBeInTheDocument()
+  })
+
+  it('lays the slime out with the card bottom left and the steps on the right, apart from the dock', () => {
+    render(<App />)
+    const card = screen.getByRole('region', { name: 'Instructions' })
+    expect(within(card).getByRole('button', { name: 'next' })).toBeInTheDocument()
+    const steps = screen.getByRole('list', { name: 'Slime steps' })
+    expect(steps.closest('.rail')).not.toBeNull()
+    expect(screen.getByRole('contentinfo')).not.toContainElement(card)
+    expect(screen.getByRole('contentinfo')).not.toContainElement(steps)
+    expect(screen.queryByRole('button', { name: 'reset' })).toBeNull()
+  })
+
+  it('shows neither steps nor reset on the spinner', () => {
+    act(() => useApp.getState().setToy('spinner'))
+    render(<App />)
+    expect(screen.queryByRole('list', { name: 'Slime steps' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'reset' })).toBeNull()
+    expect(screen.getByText('flick to spin')).toBeInTheDocument()
   })
 
   it('asks the canvas for the scene the controls point at', () => {

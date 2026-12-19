@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { Html, RoundedBox } from '@react-three/drei'
+import { RoundedBox } from '@react-three/drei'
 import { MATERIALS } from '../../lib/diySlime'
 import { SLIME } from '../../lib/slimeTextures'
 import { play, playAny, setLoop } from '../../audio/sounds'
@@ -232,14 +232,6 @@ export function MixBowl() {
       <mesh ref={mound} geometry={MOUND_GEOMETRY} material={slimeMaterial} raycast={NO_RAYCAST} visible={!!material}>
         <instancedMesh ref={beads} args={[BEAD_GEOMETRY, BEAD_MATERIAL, MOUND_BEADS.length]} raycast={NO_RAYCAST} visible={material === 'crunchy'} />
       </mesh>
-      {material && (
-        <Html position={[0, BOWL_H + 0.5, -BOWL_R - 0.35]} center zIndexRange={[5, 0]} pointerEvents="none">
-          <p className="material-name" aria-live="polite">
-            {SLIME[material].label.toLowerCase()}
-            <small>{SLIME[material].note}</small>
-          </p>
-        </Html>
-      )}
       <group ref={spatula} position={REST_POS} rotation={REST_ROT}>
         {/* Blade down in the bowl, handle up over the rim. */}
         <RoundedBox args={[0.5, 0.04, 0.4]} radius={0.018} smoothness={2} position={[-0.5, 0, 0]} material={SPATULA} raycast={NO_RAYCAST} castShadow />

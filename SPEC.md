@@ -38,11 +38,20 @@ Status: planned. Nothing built yet.
 
 ## Layout
 
-- One toy fills the screen, centred, in the band the header and footer leave free. Nothing sits over the toy.
-- A small, quiet dock at the bottom holds three toy icons for switching. It is the only row of tabs: nothing icon-like is stacked above it.
-- The sound toggle sits in the top corner. On the pop-it, a small circular-arrow reset button sits under it.
-- Each toy's controls say what they are: the slime's steps are dots, its actions words, set apart from the dock by clear space. The pop-it's shape is changed in the scene (chevrons at its sides), not from a row of icons.
-- One quiet line just above the dock (above the slime's step controls) holds the first-use hint, or the pop-it shape's name for a moment after it changes.
+Arranged like a quiet instrument panel (after latteart.app, at our calmer size):
+- **Top:** the wordmark top left, the sound toggle top right.
+- **The toy** fills the screen, centred. Nothing sits over it at 1280×800, 1440×900 or 375×812.
+- **Instructions, bottom left:** a small card with a soft translucent background, rounded corners and a thin border. It holds what to do now and stays while it applies (it does not fade).
+  - Pop-it: the shape's name over "tap or drag to pop".
+  - Spinner: "flick to spin".
+  - Slime: the step's name, then its extras: the "9/12" cup count on charms; the base swatches and the chosen base's name and few words on material; "tap or hold to add" on toppings; "press and pull" on play.
+  - Slime actions sit in the card's corner as a small round-ended button: "next" on charms and material, "done" on toppings, "again" on play. A tiny Enter key hint sits beside it where there is a keyboard.
+- **Steps, on the right:** a column of small round line-icon buttons, vertically centred.
+  - Slime: charms (a dispenser), material (a bowl), toppings (a shaker), play (a hand). The current step is filled ink with a light icon and its name to the left; done steps are outlined, and tapping one goes back to it, keeping everything made so far; steps ahead are faint and can't be pressed. On the toppings step its tools (glitter, drizzle, charms) hang under it, a size smaller, with the chosen tool named to its left.
+  - Pop-it: the column holds reset (a circular arrow, its label "R reset" on hover or focus). The shapes keep their ‹ › chevrons beside the toy.
+  - Spinner: no column.
+- **The dock,** bottom centre: the three toy icons, the only row of tabs. Nothing else sits beside it.
+- **Phone (under 640 px wide):** the card becomes a compact full-width strip above the dock and the column a row of slightly smaller circles under the header, at the right; step labels hide there (the card names the step). The camera's top and bottom margins follow (`uiMargins` in `src/lib/camera.ts`).
 
 ### Transitions
 
@@ -59,10 +68,10 @@ A small state machine (`src/lib/transition.ts`) moves between scenes: a toy, a p
 
 ### Slime
 
-Build your own slime, then play with it. Four short steps. The footer stays minimal: four small dots (the current one in full ink) with only the current step's name beside them, and the step's few one-word controls under that. Enter moves on to the next step once the step allows it. Each step has a short hint ("turn a knob", "pick a base", "tap or hold to add", "press and pull") that fades once the step has been used. The 3D scene is framed in the band the header and footer leave free, so text never sits over the tub, bowl or dispensers.
+Build your own slime, then play with it. Four short steps, shown as the column of step icons on the right; the bottom-left card says what to do and holds the step's action (see Layout). Enter moves on to the next step once the step allows it. The 3D scene is framed so the card, the column and the dock never sit over the tub, bowl or dispensers; on wide screens the dispenser shelf grows into the spare width only up to 1.2×, leaving the column clear.
 
-1. **Charms.** A low oat tray on the rug holds four gumball-style dispensers: a clear glass globe on a clay base, a cream star knob on the front, a small chute with a dark mouth under the knob and a clear cup in front. One charm type each, in muted resin colours: stars, hearts, fruit slices, pearls. The charms lie in a heap packed at the bottom of each globe. Tap a dispenser: the knob turns a notch with a soft ratchet click, the two lowest charms leave the heap through the bottom (the rest visibly sink into the gap), and they drop out of the chute one after another into the cup, falling briskly under gravity (in the cup about a quarter of a second after the tap), bouncing a little and settling on each other (a small hand-rolled solver, `src/lib/charmFall.ts`). Each is heard as it lands: a recorded bead drop (at a limited rate, so a stream never gets loud). Press and hold to keep dispensing: a knob turn about every 0.25 s for as long as the pointer stays down, from whichever dispenser is under it, so dragging a held pointer along the tray dispenses from each one it passes (`src/lib/dispenseHold.ts`). A tap is one turn. Holding stops by itself when the cups are full. The cups hold 12 in all; the footer shows a tiny count ("9/12") beside "next". When they are full the build moves on to the material by itself, once the last charms have settled and a short beat after (about 0.4 s). "next" moves on early with fewer. Space turns the knobs in turn. On a tall, narrow screen the tray holds two rows of two.
-2. **Material.** A soft steel mixing bowl. Three round swatches choose the base: butter, clear or crunchy. The chosen base's name floats quietly above the bowl with a few words under it ("butter, soft and spreadable"). The base drops into the bowl with one soft plop and a sage silicone spatula gives it a slow stir. The stir is heard for as long as the spatula moves, a sound of the base's own, following the sweep: thick and creamy for butter, wet and sticky with small bubble pops for clear, crackly beads for crunchy. Tap the bowl to stir again; space picks the next base. "next" once a base is chosen.
+1. **Charms.** A low oat tray on the rug holds four gumball-style dispensers: a clear glass globe on a clay base, a cream star knob on the front, a small chute with a dark mouth under the knob and a clear cup in front. One charm type each, in muted resin colours: stars, hearts, fruit slices, pearls. The charms lie in a heap packed at the bottom of each globe. Tap a dispenser: the knob turns a notch with a soft ratchet click, the two lowest charms leave the heap through the bottom (the rest visibly sink into the gap), and they drop out of the chute one after another into the cup, falling briskly under gravity (in the cup about a quarter of a second after the tap), bouncing a little and settling on each other (a small hand-rolled solver, `src/lib/charmFall.ts`). Each is heard as it lands: a recorded bead drop (at a limited rate, so a stream never gets loud). Press and hold to keep dispensing: a knob turn about every 0.25 s for as long as the pointer stays down, from whichever dispenser is under it, so dragging a held pointer along the tray dispenses from each one it passes (`src/lib/dispenseHold.ts`). A tap is one turn. Holding stops by itself when the cups are full. The cups hold 12 in all; the card shows a tiny count ("9/12") above "next". When they are full the build moves on to the material by itself, once the last charms have settled and a short beat after (about 0.4 s). "next" moves on early with fewer. Space turns the knobs in turn. On a tall, narrow screen the tray holds two rows of two.
+2. **Material.** A soft steel mixing bowl. Three round swatches choose the base: butter, clear or crunchy. The chosen base's name shows in the card with a few words after it ("butter soft and spreadable"). The base drops into the bowl with one soft plop and a sage silicone spatula gives it a slow stir. The stir is heard for as long as the spatula moves, a sound of the base's own, following the sweep: thick and creamy for butter, wet and sticky with small bubble pops for clear, crackly beads for crunchy. Tap the bowl to stir again; space picks the next base. "next" once a base is chosen.
 3. **Toppings.** The base in the clear tub. Three quiet tools, "glitter", "drizzle" and "charms", then "done". A tap on the slime adds glitter (a tube tips over it and shakes out a soft cloud of champagne, silver and rose flakes) or the next charm from the cup (it falls in and settles, partly sunk, with a recorded bead drop). The drizzle is poured: while the pointer is held down on the slime, a continuous stream of muted strawberry syrup comes out and follows it, laid along the way it moves and coiling where it rests, so the longer the hold the more syrup; lifting ends the stream. Each stream is one smooth, glossy, slightly flat tube along its path (Catmull-Rom smoothed), lying on the surface. At most 4 streams and 7 units of syrup in all, and 14 shakes of glitter. Charms start as the tool when there are any, and the glitter takes over once they are all on. "done" places any charms still in the cup by themselves, spread over the top.
 4. **Play.** The jelly below, in the chosen base, with every topping riding its surface: charms, flakes, beads and drizzle follow the dents and folds and tilt with the slope. Folding mixes the toppings in (see below). "again" goes back to step 1 with empty cups.
 
@@ -92,7 +101,7 @@ Each base changes how deep and how fast a finger sinks, how the folds spread, an
   - **Round:** 28 bubbles in rows of 3, 5, 6, 6, 5 and 3, in a dusty pastel pink.
   - **Popsicle:** an ice lolly with a rounded top, a clean round bite out of the top-left corner and a stick. Rows of 2, 4, 5, 5, 5, 5, 5, then one bubble on the stick (32), every row centred; the five-wide body rows have the same margin to the rim on both sides. Butter for the 2 and 4 rows, rose for three rows, lavender for two, and a butter stick. Each band starts and ends on a ridge line (the stick where it leaves the body), blended no wider than the ridge. The bite stays above the first ridge, so every ridge runs wall to wall.
   - **Watermelon:** a slice pointing up. Rose flesh in rows of 2, 4, 5, 6 and 4, each centred, then a curved mint rind behind a curved ridge, holding 8 bubbles evenly along its arc (29). Flesh and rind meet on that ridge.
-- Change shape with the quiet chevrons (‹ ›) either side of the toy, a left or right swipe on touch (one that does not start on the toy, so a drag still pops), or the `[` and `]` keys. The shape's name shows under it for about 1.5 s, then fades. The choice is saved; switching starts a fresh sheet (popped bubbles are not kept per shape). Each shape is drawn as large as the framing allows (the popsicle by its height, the watermelon by its width), and presses its own footprint into the rug.
+- Change shape with the quiet chevrons (‹ ›) either side of the toy, a left or right swipe on touch (one that does not start on the toy, so a drag still pops), or the `[` and `]` keys. The shape's name shows in the instruction card. The choice is saved; switching starts a fresh sheet (popped bubbles are not kept per shape). Each shape is drawn as large as the framing allows (the popsicle by its height, the watermelon by its width), and presses its own footprint into the rug.
 - Tap a bubble to pop it. Drag across bubbles to pop several at once.
 - When every bubble is popped, it flips over side to side with a soft animation, so you can pop the other side. The far side is the mirror image (the popsicle's bite moves to the other corner).
 
@@ -112,8 +121,7 @@ Each base changes how deep and how fast a finger sinks, how the folds spread, an
 
 ## First use
 
-- A one-line hint under each toy in thin type (for example "press and pull").
-- It fades after your first touch on that toy and never returns.
+- The instruction card says what to do with each toy (for example "press and pull"). It stays while it applies, with as few words as possible.
 
 ## Saved between visits
 
@@ -128,7 +136,7 @@ The pop-it starts fresh every visit. A fresh sheet is part of the fun.
 ## Accessibility
 
 - Respect `prefers-reduced-motion`. Keep the interactions, but calm the camera moves and transitions.
-- Keyboard on desktop: 1/2/3 or arrow keys switch toys. Space spins the spinner or pops the next bubble; on the slime it turns the next knob, picks the next base, adds a topping or pokes, by step. Enter moves the slime on to its next step. R (or the small reset button under the sound toggle) puts every pop-it bubble back up on the current side, without a flip. `[` and `]` change the pop-it's shape.
+- Keyboard on desktop: 1/2/3 or arrow keys switch toys. Space spins the spinner or pops the next bubble; on the slime it turns the next knob, picks the next base, adds a topping or pokes, by step. Enter moves the slime on to its next step. R (or the round reset button in the right-hand column) puts every pop-it bubble back up on the current side, without a flip. `[` and `]` change the pop-it's shape.
 - Good contrast on all UI.
 
 ## Performance
