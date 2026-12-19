@@ -159,14 +159,14 @@ export function citrusColors(p: Pillow, segments = 8): Float32Array {
 
 /**
  * Soft candy colours, mixed within a dispenser, like a jar of glossy gummy stars: each charm has
- * one of its kind's tones and keeps it from the globe to the cup to the slime. Pearls stay pearly
- * and fruit slices keep their own colours (one tone each).
+ * one of its kind's tones and keeps it from the globe to the cup to the slime.
+ * Fruit slices keep their own colours (one tone). Pony beads come in pinks and a few pastels.
  */
 export const CHARM_TONES = {
   star: ['#efaabd', '#c6aee6', '#a7dcc5', '#efd38a', '#f3b996', '#aacaec'],
   heart: ['#e597ab', '#f1b8c6', '#cfb2e6', '#f2bb9e', '#d8859c'],
   fruit: ['#ffffff'],
-  pearl: ['#ffffff'],
+  bead: ['#f2b3c4', '#e897ad', '#f6cdd6', '#cdb6e8', '#b0dfca', '#b3d2ef', '#f1dc9c'],
 } as const
 
 /**
@@ -177,6 +177,51 @@ export function charmToneIndex(kind: keyof typeof CHARM_TONES, n: number): numbe
   const len = CHARM_TONES[kind].length
   if (len === 1) return 0
   // Steps round the tones by a stride coprime to their count: every tone in turn, never twice running.
-  const stride = len === 6 ? 5 : 2
+  const stride = len === 6 ? 5 : len === 7 ? 3 : 2
   return (n * stride) % len
 }
+
+/**
+ * The cross-section of a pony bead, for a lathe round the y axis: a short, rounded barrel with a
+ * hole through it, `ri` to `ro` from the axis and `h` high either side of the middle. Goes round
+ * the section once (closed: last point repeats the first), with rounded, not boxy, corners.
+ */
+export function beadProfile(ri: number, ro: number, h: number, n = 28, round = 2.8): [number, number][] {
+  const rc = (ri + ro) / 2
+  const a = (ro - ri) / 2
+  const out: [number, number][] = []
+  for (let k = 0; k <= n; k++) {
+    // From the inside, under the bottom, up the outside, over the top and back down the hole.
+    const t = Math.PI - (k / n) * Math.PI * 2
+    const c = Math.cos(t)
+    const s = Math.sin(t)
+    out.push([rc + a * Math.sign(c) * Math.pow(Math.abs(c), 2 / round), -h * Math.sign(s) * Math.pow(Math.abs(s), 2 / round)])
+  }
+  return out
+}
+
+/**
+ * Normals for soft charms: the smooth normal, bent upwards where it faces sideways or down (the rim
+ * and the underside), as light scattered through soft resin would light them. A thin rim then never
+ * turns into a dark, speckled outline round the charm. `top` is 1 on the top face and the rim, `t`
+ * how far out (0..1).
+ */
+export function softenNormals(normals: Float32Array, ring: Float32Array, top: Uint8Array) {
+  for (let i = 0; i < ring.length; i++) {
+    const lift = top[i] ? Math.max(0, (ring[i] - 0.7) / 0.3) * 0.9 : 1.2
+    if (lift <= 0) continue
+    const x = normals[i * 3]
+    const y = normals[i * 3 + 1] + lift
+    const z = normals[i * 3 + 2]
+    const l = Math.hypot(x, y, z) || 1
+    normals[i * 3] = x / l
+    normals[i * 3 + 1] = y / l
+    normals[i * 3 + 2] = z / l
+  }
+}
+
+/**
+ * Where the k-th charm of a globe's heap falls in its kind's tone sequence: offset from the cup's
+ * order, and by a step coprime to every palette size, so every heap is a full mix of its tones.
+ */
+export const heapTone = (k: number) => k * 11 + 3

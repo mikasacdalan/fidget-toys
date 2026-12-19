@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { charmToneIndex, CHARM_TONES, signedArea, circleOutline, citrusColors, heartOutline, ORANGE, pillow, pillowHeight, starOutline } from './charmShapes'
+import { heapTone, beadProfile, softenNormals, charmToneIndex, CHARM_TONES, signedArea, circleOutline, citrusColors, heartOutline, ORANGE, pillow, pillowHeight, starOutline } from './charmShapes'
 
 describe('charm shapes', () => {
   it('a pillow is domed in the middle and comes down to a thin, rounded rim', () => {
@@ -65,7 +65,7 @@ describe('charm shapes', () => {
 
 describe('charm tones', () => {
   it('stars and hearts come in a mix of soft colours; neighbours differ', () => {
-    for (const kind of ['star', 'heart'] as const) {
+    for (const kind of ['star', 'heart', 'bead'] as const) {
       const seen = new Set<number>()
       for (let n = 0; n < 12; n++) {
         const t = charmToneIndex(kind, n)
@@ -79,9 +79,44 @@ describe('charm tones', () => {
     expect(CHARM_TONES.star.length).toBeGreaterThanOrEqual(4)
   })
 
-  it('the same charm always gets the same tone; pearls and fruit have one', () => {
+  it('the same charm always gets the same tone; fruit has one', () => {
     expect(charmToneIndex('star', 7)).toBe(charmToneIndex('star', 7))
-    expect(charmToneIndex('pearl', 5)).toBe(0)
     expect(charmToneIndex('fruit', 9)).toBe(0)
+  })
+})
+
+describe('pony bead', () => {
+  it('is a rounded barrel with a hole through it', () => {
+    const p = beadProfile(0.017, 0.05, 0.03)
+    const rs = p.map(([r]) => r)
+    const ys = p.map(([, y]) => y)
+    expect(Math.min(...rs)).toBeCloseTo(0.017, 4)
+    expect(Math.max(...rs)).toBeCloseTo(0.05, 4)
+    expect(Math.min(...ys)).toBeCloseTo(-0.03, 4)
+    expect(Math.max(...ys)).toBeCloseTo(0.03, 4)
+    // Closed, and never reaching the axis: the hole stays open.
+    expect(p[0][0]).toBeCloseTo(p[p.length - 1][0], 6)
+    expect(p[0][1]).toBeCloseTo(p[p.length - 1][1], 6)
+    expect(rs.every((r) => r > 0.016)).toBe(true)
+  })
+})
+
+describe('soft normals', () => {
+  it('leave the middle of the top alone and tip the rim and underside upwards, staying unit length', () => {
+    const n = new Float32Array([0, 1, 0, 1, 0, 0, 0, -1, 0])
+    softenNormals(n, new Float32Array([0.2, 1, 0.5]), new Uint8Array([1, 1, 0]))
+    expect([...n.slice(0, 3)]).toEqual([0, 1, 0])
+    expect(n[4]).toBeGreaterThan(0.5)
+    expect(n[7]).toBeGreaterThan(0)
+    for (let i = 0; i < 3; i++) expect(Math.hypot(n[i * 3], n[i * 3 + 1], n[i * 3 + 2])).toBeCloseTo(1, 5)
+  })
+})
+
+describe('heap tones', () => {
+  it('every heap shows all of its kind\'s tones', () => {
+    for (const kind of ['star', 'heart', 'bead'] as const) {
+      const seen = new Set(Array.from({ length: 20 }, (_, k) => charmToneIndex(kind, heapTone(k))))
+      expect(seen.size).toBe(CHARM_TONES[kind].length)
+    }
   })
 })

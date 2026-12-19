@@ -1,7 +1,7 @@
 /*
   A small, hand-rolled solver for charms falling and settling: into a dispenser's cup, and in a heap
   at the bottom of its glass globe. Each charm is a soft ellipsoid (wide and flat for stars, hearts
-  and fruit slices, round for pearls) that falls under gravity, bounces a little off the floor, the
+  and fruit slices, round-ish for beads) that falls under gravity, bounces a little off the floor, the
   walls and the other charms, and comes to rest stacked on them. Charms that have settled sleep and
   cost nothing until something lands on them. Pure and deterministic, so it can be tested.
 */

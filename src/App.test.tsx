@@ -93,7 +93,7 @@ describe('App', () => {
     render(<App />)
     fireEvent.keyDown(window, { key: 'Enter' })
     expect(useBuild.getState().build.step).toBe('charms')
-    act(() => useBuild.getState().send({ type: 'dispense', kind: 'pearl' }))
+    act(() => useBuild.getState().send({ type: 'dispense', kind: 'bead' }))
     fireEvent.keyDown(window, { key: 'Enter' })
     expect(useBuild.getState().build.step).toBe('material')
   })

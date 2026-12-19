@@ -74,9 +74,9 @@ describe('build steps', () => {
 
 describe('charm collection', () => {
   it('drops two charms per turn, from any mix of dispensers', () => {
-    const b = run(createBuild(), { type: 'dispense', kind: 'star' }, { type: 'dispense', kind: 'pearl' }, { type: 'dispense', kind: 'star' })
+    const b = run(createBuild(), { type: 'dispense', kind: 'star' }, { type: 'dispense', kind: 'bead' }, { type: 'dispense', kind: 'star' })
     expect(DISPENSE_COUNT).toBe(2)
-    expect(b.cup).toEqual(['star', 'star', 'pearl', 'pearl', 'star', 'star'])
+    expect(b.cup).toEqual(['star', 'star', 'bead', 'bead', 'star', 'star'])
   })
 
   it('holds twelve at most: a turn at a full cup does nothing', () => {
@@ -99,7 +99,7 @@ describe('charm collection', () => {
     // The sixth turn (two at a time) fills it, and only that one counts.
     expect(fills).toEqual([5])
     // Moving on early, with fewer, still works.
-    const early = run(createBuild(), { type: 'dispense', kind: 'pearl' }, { type: 'next' })
+    const early = run(createBuild(), { type: 'dispense', kind: 'bead' }, { type: 'next' })
     expect(early.step).toBe('material')
     expect(justFilled(b, reduceBuild(b, { type: 'next' }))).toBe(false)
   })
@@ -229,7 +229,7 @@ describe('saved slime', () => {
   it('round-trips a finished slime back onto the play step', () => {
     const b = run(
       createBuild(4),
-      { type: 'dispense', kind: 'pearl' },
+      { type: 'dispense', kind: 'bead' },
       { type: 'next' },
       { type: 'chooseMaterial', material: 'crunchy' },
       { type: 'next' },
@@ -254,6 +254,11 @@ describe('saved slime', () => {
     expect(s?.material).toBe('clear')
     expect(s?.drizzles).toHaveLength(1)
     expect(s!.drizzles[0].length).toBeGreaterThan(20)
+  })
+
+  it('reads older saves: pearls are now beads', () => {
+    const s = parseSavedSlime({ material: 'clear', placed: [{ kind: 'pearl', x: 0.1, z: 0, rot: 1 }, { kind: 'star', x: 0, z: 0.2, rot: 0 }], sprinkles: [], drizzles: [], seed: 1 })
+    expect(s?.placed.map((p) => p.kind)).toEqual(['bead', 'star'])
   })
 })
 

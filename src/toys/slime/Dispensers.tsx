@@ -11,6 +11,7 @@ import { useBuild } from '../../state/build'
 import { useLive } from '../../state/live'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { CHARM_GEOMETRY, CHARM_MATERIAL, CHARM_SIZE, charmTone, NO_RAYCAST, starShape } from './charms'
+import { heapTone } from '../../lib/charmShapes'
 
 /*
   Step 1: a short shelf of gumball-style charm dispensers on the rug, one charm type each. The
@@ -93,14 +94,15 @@ const TRAY_MATERIAL = new THREE.MeshStandardMaterial({ color: '#c8ad8e', roughne
 /** Half-sizes of a charm (scaled) as the solver sees it: a little thicker than drawn, for tilt. */
 function halfSize(kind: CharmKind): [number, number] {
   const s = CHARM_SIZE[kind]
-  return [s.rx * SCALE, s.ry * SCALE + (kind === 'pearl' ? 0 : 0.012)]
+  return [s.rx * SCALE, s.ry * SCALE + (kind === 'bead' ? 0.006 : 0.012)]
 }
 
 /** A charm's look as it rests: its own turn about the vertical and a slight tilt. */
 type Pose = { yaw: number; tiltX: number; tiltZ: number; tumble: number }
 
 function newPose(rand: () => number, kind: CharmKind): Pose {
-  const tilt = kind === 'pearl' ? 0 : 0.22
+  // Beads lie every which way, some showing their hole, some their side.
+  const tilt = kind === 'bead' ? 1.6 : 0.22
   return { yaw: rand() * Math.PI * 2, tiltX: (rand() - 0.5) * tilt, tiltZ: (rand() - 0.5) * tilt, tumble: 0 }
 }
 
@@ -167,8 +169,6 @@ function writeInstances(mesh: THREE.InstancedMesh, kind: CharmKind, bodies: Body
   mesh.instanceMatrix.needsUpdate = true
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
 }
-/** The globe's heap is a mix of every tone (offset, so it does not read as the cup's order). */
-const heapTone = (k: number) => k * 7 + 3
 const cupTone = (k: number) => k
 
 /** When a charm landing was last heard (s), across all the dispensers. */

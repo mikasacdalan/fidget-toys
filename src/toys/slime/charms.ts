@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { CHARM_KINDS, type CharmKind } from '../../lib/diySlime'
-import { CHARM_TONES, charmToneIndex, circleOutline, citrusColors, heartOutline, pillow, starOutline, type Pillow } from '../../lib/charmShapes'
+import { beadProfile, CHARM_TONES, charmToneIndex, softenNormals, circleOutline, citrusColors, heartOutline, pillow, starOutline, type Pillow } from '../../lib/charmShapes'
 
 /*
   Small, soft resin charms, low-poly with smooth normals, shared by every scene: in the dispenser globes, in the cups and
@@ -38,6 +38,7 @@ function pillowGeometry(p: Pillow, colors?: Float32Array): THREE.BufferGeometry 
   g.setIndex(new THREE.BufferAttribute(p.index, 1))
   g.center()
   g.computeVertexNormals()
+  softenNormals(g.attributes.normal.array as Float32Array, p.ring, p.top)
   return g
 }
 
@@ -49,7 +50,8 @@ export const CHARM_GEOMETRY: Record<CharmKind, THREE.BufferGeometry> = {
   heart: pillowGeometry(pillow(heartOutline(0.08), 0.02, 0.012)),
   // A thin orange slice: rind, pith and segments in vertex colours.
   fruit: pillowGeometry(FRUIT, citrusColors(FRUIT)),
-  pearl: new THREE.SphereGeometry(0.052, 20, 14),
+  // A pony bead: a short rounded barrel with a hole through it, lying hole-up.
+  bead: new THREE.LatheGeometry(beadProfile(0.016, 0.048, 0.036).map(([r, y]) => new THREE.Vector2(r, y)), 24),
 }
 
 /** Each charm's half-width (x, z) and half-height (y) lying flat, at its base size. */
@@ -57,7 +59,7 @@ export const CHARM_SIZE: Record<CharmKind, { rx: number; ry: number }> = {
   star: { rx: 0.085, ry: 0.016 },
   heart: { rx: 0.075, ry: 0.016 },
   fruit: { rx: 0.085, ry: 0.012 },
-  pearl: { rx: 0.052, ry: 0.052 },
+  bead: { rx: 0.048, ry: 0.036 },
 }
 
 /** A soft lighter sheen at grazing angles, so the edges read as glossy resin rather than paint. */
@@ -67,22 +69,18 @@ function charmMaterial(k: CharmKind): THREE.MeshPhysicalMaterial {
   // Drawn in the transparent pass (still fully opaque), so the clear jelly's see-through pass does
   // not pick them up and show a refracted double of every charm sitting on it.
   const shared = { transparent: true, envMapIntensity: 1.15 }
-  if (k === 'pearl') {
-    // A glossy pearl bead: pale, with a soft rainbow sheen.
+  if (k === 'bead') {
+    // Pony beads: smooth, slightly glossy plastic, softer than the candy stars.
     return new THREE.MeshPhysicalMaterial({
       ...shared,
-      color: '#faf5ee',
-      // A faint glow of its own: light seems to pass a little way into the nacre, so the shaded side is not grey.
-      emissive: '#3b342c',
-      roughness: 0.12,
-      envMapIntensity: 1.6,
-      clearcoat: 1,
-      clearcoatRoughness: 0.08,
-      iridescence: 0.75,
-      iridescenceIOR: 1.35,
-      sheen: 0.5,
-      sheenRoughness: 0.4,
-      sheenColor: new THREE.Color('#f7e6f0'),
+      color: '#ffffff',
+      emissive: '#2a2224',
+      roughness: 0.3,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.25,
+      sheen: 0.2,
+      sheenRoughness: 0.5,
+      sheenColor: RIM,
     })
   }
   // Glossy candy resin: a bright clear coat over a smooth, slightly glowing body (as if light got a

@@ -9,7 +9,7 @@ import { parseTexture, SLIME_TEXTURES, type SlimeTexture } from './slimeTextures
 export const STEPS = ['charms', 'material', 'toppings', 'play'] as const
 export type Step = (typeof STEPS)[number]
 
-export const CHARM_KINDS = ['star', 'heart', 'fruit', 'pearl'] as const
+export const CHARM_KINDS = ['star', 'heart', 'fruit', 'bead'] as const
 export type CharmKind = (typeof CHARM_KINDS)[number]
 
 /** Muted, candy-like resin charms. */
@@ -17,7 +17,7 @@ export const CHARM_META: Record<CharmKind, { label: string; one: string; many: s
   star: { label: 'Stars', one: 'star', many: 'stars', color: '#e3c98a' },
   heart: { label: 'Hearts', one: 'heart', many: 'hearts', color: '#d69ea6' },
   fruit: { label: 'Fruit slices', one: 'fruit slice', many: 'fruit slices', color: '#e2a877' },
-  pearl: { label: 'Pearls', one: 'pearl', many: 'pearls', color: '#efe9df' },
+  bead: { label: 'Beads', one: 'bead', many: 'beads', color: '#f1bccb' },
 }
 
 export const MATERIALS = SLIME_TEXTURES
@@ -421,11 +421,13 @@ export function parseSavedSlime(v: unknown): SavedSlime | null {
   if (!Array.isArray(sprinkles) || sprinkles.length > MAX_SPRINKLES || !sprinkles.every(isSpot)) return null
   const drizzles = parseDrizzles(s.drizzles)
   if (!drizzles) return null
-  const okPlaced = placed.every((p: Placed) => !!p && (CHARM_KINDS as readonly unknown[]).includes(p.kind) && isNum(p.x) && isNum(p.z) && isNum(p.rot))
+  // Older saves have pearls where the beads are now.
+  const charms = placed.map((p: Placed | null) => (p && (p.kind as string) === 'pearl' ? { ...p, kind: 'bead' as const } : p))
+  const okPlaced = charms.every((p: Placed | null) => !!p && (CHARM_KINDS as readonly unknown[]).includes(p.kind) && isNum(p.x) && isNum(p.z) && isNum(p.rot))
   if (!okPlaced || !isNum(s.seed)) return null
   return {
     material,
-    placed: placed as Placed[],
+    placed: charms as Placed[],
     sprinkles: sprinkles as Spot[],
     drizzles,
     seed: s.seed,
