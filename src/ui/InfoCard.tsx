@@ -45,8 +45,9 @@ function SlimeCard() {
   switch (build.step) {
     case 'charms':
       return (
-        <Card title="charms" action={next('next')}>
-          <p className="card-text">
+        <Card action={next('next')}>
+          <p className="card-text">pick your charms</p>
+          <p className="card-note">
             <span className="cup-count" aria-label={`${build.cup.length} of ${MAX_CHARMS} charms`}>
               {build.cup.length}/{MAX_CHARMS}
             </span>
@@ -56,7 +57,8 @@ function SlimeCard() {
     case 'material': {
       const m = build.material
       return (
-        <Card title="material" action={next('next')}>
+        <Card action={next('next')}>
+          <p className="card-text">pick your material</p>
           <div className="swatches" role="group" aria-label="Slime base">
             {MATERIALS.map((k) => (
               <button
@@ -74,28 +76,19 @@ function SlimeCard() {
               />
             ))}
           </div>
-          <p className="card-text" aria-live="polite">
-            {m ? (
-              <>
-                {SLIME[m].label.toLowerCase()} <span className="card-note">{SLIME[m].note}</span>
-              </>
-            ) : (
-              STEP_HINT.material
-            )}
-          </p>
         </Card>
       )
     }
     case 'toppings':
       return (
-        <Card title="toppings" action={next('done')}>
-          <p className="card-text">{STEP_HINT.toppings}</p>
+        <Card action={next('done')}>
+          <p className="card-text">add your toppings</p>
+          <p className="card-note">{STEP_HINT.toppings}</p>
         </Card>
       )
     case 'play':
       return (
         <Card
-          title="play"
           action={
             <button
               type="button"
@@ -109,7 +102,8 @@ function SlimeCard() {
             </button>
           }
         >
-          <p className="card-text">{STEP_HINT.play}</p>
+          <p className="card-text">play with it</p>
+          <p className="card-note">{STEP_HINT.play}</p>
         </Card>
       )
   }

@@ -101,7 +101,7 @@ describe('slime card and steps', () => {
     expect(screen.getByText('2/12')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'next' }))
     expect(current()).toBe(1)
-    expect(screen.getByText('pick a base')).toBeInTheDocument()
+    expect(screen.getByText('pick your material')).toBeInTheDocument()
 
     const bases = within(screen.getByRole('group', { name: 'Slime base' }))
     expect(bases.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Butter', 'Clear', 'Crunchy'])
@@ -109,7 +109,7 @@ describe('slime card and steps', () => {
     fireEvent.click(bases.getByRole('button', { name: 'Butter' }))
     expect(useBuild.getState().build.material).toBe('butter')
     // The base's name and its few words show in the card.
-    expect(screen.getByText('soft and spreadable')).toBeInTheDocument()
+    expect(screen.queryByText('soft and spreadable')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'next' }))
 
     // The toppings tools hang under their step in the column.
