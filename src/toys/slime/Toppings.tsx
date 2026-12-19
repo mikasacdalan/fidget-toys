@@ -19,7 +19,7 @@ import {
   startPour,
   type Pour,
 } from '../../lib/diySlime'
-import { tubeIndices, TUBE_SIDES, writeTube } from '../../lib/syrupTube'
+import { chaikin, relaxPath, thicknessAlong, tubeIndices, TUBE_SIDES, writeTube } from '../../lib/syrupTube'
 import { play, playAny } from '../../audio/sounds'
 import { useBuild } from '../../state/build'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -40,10 +40,13 @@ const CHARM_SCALE = 1.35
 const CHARM_SINK = 0.012
 const FALL_S = 0.42
 const FALL_FROM = 1.3
-/** The drawn stream is sampled this finely along its path, and is this wide and tall (half-sizes). */
-const TUBE_STEP = 0.022
-const TUBE_W = 0.05
-const TUBE_H = 0.027
+/** The drawn stream is sampled this finely along its path, and is this wide (half) and tall. */
+const TUBE_STEP = 0.02
+const TUBE_W = 0.048
+const TUBE_H = 0.03
+/** Its soft contact shadow on the slime: this much wider than the syrup, and this dark at most. */
+const SHADOW_SPREAD = 1.25
+const SHADOW_OPACITY = 0.14
 const TUBE_SAMPLES = Math.ceil(MAX_DRIZZLE_LEN / TUBE_STEP) + 8
 const SHAKE_S = 0.6
 const SPRINKLE_DELAY_MS = 160
@@ -61,7 +64,11 @@ const FLAKE_GEOMETRY = new THREE.CircleGeometry(1, 6).rotateX(-Math.PI / 2)
 // and read as grey specks on the pale bases.
 const FLAKE_MATERIAL = new THREE.MeshStandardMaterial({ metalness: 0.5, roughness: 0.2, envMapIntensity: 1.8, emissive: '#4a453c', side: THREE.DoubleSide, transparent: true })
 // Muted strawberry syrup: soft and glossy, a touch see-through at its thin edges.
-const SYRUP_MATERIAL = new THREE.MeshPhysicalMaterial({ color: '#c4848c', roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.05, sheen: 0.3, sheenColor: new THREE.Color('#f1c9cd'), transparent: true })
+// Wet, glossy syrup: a sharp clear-coat highlight along the top over a smooth, faintly glowing body
+// (as light caught inside it would), never a dark rim.
+const SYRUP_MATERIAL = new THREE.MeshPhysicalMaterial({ color: '#cf8f98', emissive: '#3a1c22', roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 1, sheen: 0.35, sheenRoughness: 0.4, sheenColor: new THREE.Color('#f6d2d6'), envMapIntensity: 1.4, transparent: true })
+// The contact shadow: a soft darkening under the syrup, fading out at its edges (alpha per vertex).
+const SYRUP_SHADOW = new THREE.MeshBasicMaterial({ color: '#4a2a30', transparent: true, opacity: SHADOW_OPACITY, vertexColors: true, depthWrite: false })
 const TUBE_INDEX = tubeIndices(TUBE_SAMPLES)
 const TUBE_GLASS = new THREE.MeshPhysicalMaterial({ color: '#f3f9f9', roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.3, depthWrite: false })
 const TUBE_FILL = new THREE.MeshStandardMaterial({ color: '#d9c79f', metalness: 0.7, roughness: 0.35, transparent: true })
@@ -187,10 +194,9 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
   }, [build.placed, flakes, build.drizzles])
   const resurfaceAt = useRef(0)
   const flakeMesh = useRef<THREE.InstancedMesh>(null)
-  // One preallocated tube per stream (the last one also shows the stream being poured).
-  const tubes = useMemo(
-    () =>
-      Array.from({ length: MAX_DRIZZLES }, () => {
+  // One preallocated tube per stream (the last one also shows the stream being poured), and a
+  // flat, wider one under each for its contact shadow.
+  const makeTube = (shadow: boolean) => {
         const g = new THREE.BufferGeometry()
         const pos = new THREE.BufferAttribute(new Float32Array(TUBE_SAMPLES * TUBE_SIDES * 3), 3)
         const nor = new THREE.BufferAttribute(new Float32Array(TUBE_SAMPLES * TUBE_SIDES * 3), 3)
@@ -200,11 +206,22 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
         g.setAttribute('normal', nor)
         g.setIndex(new THREE.BufferAttribute(TUBE_INDEX, 1))
         g.setDrawRange(0, 0)
+        if (shadow) {
+          // Darkest under the middle of the syrup, fading to nothing at the shadow's edge.
+          const col = new Float32Array(TUBE_SAMPLES * TUBE_SIDES * 4)
+          for (let i = 0; i < TUBE_SAMPLES; i++) {
+            for (let k = 0; k < TUBE_SIDES; k++) {
+              const across = Math.abs(Math.cos((k / TUBE_SIDES) * Math.PI * 2))
+              col.set([1, 1, 1, Math.pow(1 - across, 1.5)], (i * TUBE_SIDES + k) * 4)
+            }
+          }
+          g.setAttribute('color', new THREE.BufferAttribute(col, 4))
+        }
         return g
-      }),
-    [],
-  )
-  useEffect(() => () => tubes.forEach((g) => g.dispose()), [tubes])
+  }
+  const tubes = useMemo(() => Array.from({ length: MAX_DRIZZLES }, () => makeTube(false)), [])
+  const shadows = useMemo(() => Array.from({ length: MAX_DRIZZLES }, () => makeTube(true)), [])
+  useEffect(() => () => [...tubes, ...shadows].forEach((g) => g.dispose()), [tubes, shadows])
   /** Each stream's smoothed path, worked out again only when it has moved. */
   const smoothPaths = useMemo(() => new WeakMap<MixStream, { version: number; xz: number[] }>(), [])
   const laidMix = useRef(-1)
@@ -239,11 +256,13 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
   )
 
   const tubePts = useMemo(() => new Float32Array(TUBE_SAMPLES * 3), [])
+  const tubeThick = useMemo(() => new Float32Array(TUBE_SAMPLES), [])
   const tubeUps = useMemo(() => new Float32Array(TUBE_SAMPLES * 3), [])
   /** Lays one stream on the surface and writes its tube. */
-  const layTube = (k: number, xz: readonly number[], depth?: readonly number[]) => {
+  const layTube = (k: number, xz: readonly number[], raw: readonly number[], depth?: readonly number[]) => {
     const g = tubes[k]
     const n = Math.min(TUBE_SAMPLES, Math.floor(xz.length / 2))
+    thicknessAlong(xz.length / 2 > n ? xz.slice(0, n * 2) : xz, raw, tubeThick)
     const last = depth ? depth.length - 1 : 0
     for (let i = 0; i < n; i++) {
       const x = xz[i * 2]
@@ -251,19 +270,24 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
       const r = rideOn(height, x, z, 0.04)
       // How far this part is tucked under: from the nearest point of the stream as poured.
       const tuck = depth && last > 0 ? depth[Math.round((i / Math.max(1, n - 1)) * last)] : 0
-      // Resting on the jelly, a little sunk in, its up following the slope.
+      // Sitting on the jelly (its flat underside on the surface), its up following the slope.
       tubePts[i * 3] = x
-      tubePts[i * 3 + 1] = r.y + TUBE_H * 0.55 - tuck * STREAM_TUCK
+      tubePts[i * 3 + 1] = r.y + 0.003 - tuck * STREAM_TUCK
       tubePts[i * 3 + 2] = z
       tubeUps[i * 3] = r.nx
       tubeUps[i * 3 + 1] = r.ny
       tubeUps[i * 3 + 2] = r.nz
     }
-    const count = writeTube(tubePts, tubeUps, n, TUBE_W, TUBE_H, g.attributes.position.array as Float32Array, g.attributes.normal.array as Float32Array)
+    const count = writeTube(tubePts, tubeUps, n, TUBE_W, TUBE_H, g.attributes.position.array as Float32Array, g.attributes.normal.array as Float32Array, tubeThick)
     g.setDrawRange(0, count)
     g.attributes.position.needsUpdate = true
     g.attributes.normal.needsUpdate = true
     g.computeBoundingSphere()
+    // The shadow: the same path, wider and flat, just above the surface.
+    for (let i = 0; i < n; i++) tubePts[i * 3 + 1] -= 0.0015
+    const sh = shadows[k]
+    sh.setDrawRange(0, writeTube(tubePts, tubeUps, n, TUBE_W * SHADOW_SPREAD, 0.001, sh.attributes.position.array as Float32Array, sh.attributes.normal.array as Float32Array, tubeThick))
+    sh.attributes.position.needsUpdate = true
   }
 
   useFrame((state, dt) => {
@@ -341,13 +365,16 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
     // Syrup streams: each a smooth tube along its path, riding the surface.
     mix.streams.forEach((d, k) => {
       let sp = smoothPaths.get(d)
-      if (!sp || sp.version !== mix.version) smoothPaths.set(d, (sp = { version: mix.version, xz: resamplePath(d.pts, TUBE_STEP) }))
-      layTube(k, sp.xz, d.depth)
+      if (!sp || sp.version !== mix.version) smoothPaths.set(d, (sp = { version: mix.version, xz: relaxPath(resamplePath(chaikin(d.pts, 3), TUBE_STEP)) }))
+      layTube(k, sp.xz, d.pts, d.depth)
     })
     const live = mix.streams.length
     for (let k = live; k < MAX_DRIZZLES; k++) {
-      if (k === live && pour && pour.pts.length >= 4) layTube(k, resamplePath(pour.pts, TUBE_STEP))
-      else tubes[k].setDrawRange(0, 0)
+      if (k === live && pour && pour.pts.length >= 4) layTube(k, relaxPath(resamplePath(chaikin(pour.pts, 3), TUBE_STEP)), pour.pts)
+      else {
+        tubes[k].setDrawRange(0, 0)
+        shadows[k].setDrawRange(0, 0)
+      }
     }
 
     build.placed.forEach((c, i) => {
@@ -373,14 +400,11 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
   return (
     <group>
       <instancedMesh ref={flakeMesh} args={[FLAKE_GEOMETRY, FLAKE_MATERIAL, MAX_SPRINKLES * FLAKES_PER_SPRINKLE]} raycast={NO_RAYCAST} frustumCulled={false} count={flakes.length} />
+      {shadows.map((g, k) => (
+        <mesh key={`s${k}`} geometry={g} material={SYRUP_SHADOW} raycast={NO_RAYCAST} frustumCulled={false} renderOrder={1} />
+      ))}
       {tubes.map((g, k) => (
-        <mesh
-          key={k}
-          geometry={g}
-          material={SYRUP_MATERIAL}
-          raycast={NO_RAYCAST}
-          frustumCulled={false}
-        />
+        <mesh key={k} geometry={g} material={SYRUP_MATERIAL} raycast={NO_RAYCAST} frustumCulled={false} renderOrder={2} />
       ))}
       {build.placed.map((c, i) => (
         <mesh
