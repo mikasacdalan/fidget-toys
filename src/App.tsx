@@ -12,11 +12,11 @@ import { preloadAll, setMuted } from './audio/sounds'
 import { useKeyboard } from './hooks/useKeyboard'
 import { useAspect } from './hooks/useAspect'
 import { Dock } from './ui/Dock'
-import { Hint } from './ui/Hint'
+import { InfoCard } from './ui/InfoCard'
+import { StepRail } from './ui/StepRail'
 import { PopItNav } from './ui/PopItNav'
 import { ResetButton } from './ui/ResetButton'
 import { SoundToggle } from './ui/SoundToggle'
-import { SlimeSteps } from './ui/SlimeSteps'
 import { warmDispensers } from './toys/slime/Dispensers'
 
 /** The slime step whose floor a shown slime stage stands on. */
@@ -70,13 +70,14 @@ export function App() {
         <span className="wordmark">fidget room</span>
         <div className="top-controls">
           <SoundToggle />
-          {toy === 'popit' && <ResetButton />}
         </div>
       </header>
       {toy === 'popit' && <PopItNav />}
-      <Hint />
+      {/* Instructions bottom left, steps (or the pop-it's reset) down the right, toys bottom centre. */}
+      <InfoCard />
+      {toy === 'slime' && <StepRail />}
+      {toy === 'popit' && <ResetButton />}
       <footer className="bottom">
-        {toy === 'slime' && <SlimeSteps />}
         <Dock />
       </footer>
     </div>

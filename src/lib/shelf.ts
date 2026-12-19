@@ -21,8 +21,9 @@ export type ShelfLayout = {
 
 export function shelfLayout(aspect: number): ShelfLayout {
   if (aspect >= NARROW_ASPECT) {
-    // Wider screens have room to spare at the sides: the shelf grows into it, up to half again.
-    const scale = Math.min(1.5, 1.1 * Math.max(1, aspect / 1.1))
+    // Wider screens have room to spare at the sides: the shelf grows into it a little, but leaves
+    // the bottom-left card and the step column on the right clear.
+    const scale = Math.min(1.2, 1.1 * Math.max(1, aspect / 1.1))
     const trayW = 4.9
     const trayD = 1.4
     return {

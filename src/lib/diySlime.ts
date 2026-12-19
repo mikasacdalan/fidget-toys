@@ -77,6 +77,8 @@ export type BuildAction =
   | { type: 'dispense'; kind: CharmKind }
   | { type: 'chooseMaterial'; material: Material }
   | { type: 'next' }
+  /** Back to an earlier step, keeping everything made so far. */
+  | { type: 'goto'; step: Step }
   | { type: 'dropCharm'; x: number; z: number }
   | { type: 'sprinkle'; x: number; z: number; seed: number }
   | { type: 'drizzle'; pts: DrizzlePath }
@@ -188,6 +190,9 @@ export function reduceBuild(b: Build, a: BuildAction): Build {
       // Done with toppings: any charms still in the cup go on by themselves.
       return { ...b, step: 'play', placed: [...b.placed, ...autoPlace(b)] }
     }
+    case 'goto':
+      // Only back: what was made on the later steps stays, and comes back when they are reached again.
+      return STEPS.indexOf(a.step) >= 0 && STEPS.indexOf(a.step) < STEPS.indexOf(b.step) ? { ...b, step: a.step } : b
     case 'dropCharm': {
       const left = charmsLeft(b)
       if (b.step !== 'toppings' || left.length === 0) return b
@@ -452,7 +457,7 @@ export function buildFromSaved(s: SavedSlime): Build {
   return { step: 'play', cup: s.placed.map((p) => p.kind), material: s.material, placed: s.placed, sprinkles: s.sprinkles, drizzles: s.drizzles, seed: s.seed }
 }
 
-const STEP_HINT: Record<Step, string> = {
+export const STEP_HINT: Record<Step, string> = {
   charms: '',
   material: 'pick a base',
   toppings: 'tap or hold to add',

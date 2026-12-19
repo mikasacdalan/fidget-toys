@@ -1,16 +1,15 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { useApp } from '../state/store'
 import { useLive } from '../state/live'
 import { Dock } from './Dock'
-import { Hint } from './Hint'
+import { InfoCard } from './InfoCard'
+import { StepRail } from './StepRail'
 import { ResetButton } from './ResetButton'
 import { PopItNav } from './PopItNav'
-import { CAPTION_MS } from './Hint'
 import { useScene } from '../state/scene'
 import { createTransition } from '../lib/transition'
 import { SoundToggle } from './SoundToggle'
-import { SlimeSteps } from './SlimeSteps'
 import { useBuild } from '../state/build'
 import { createBuild } from '../lib/diySlime'
 
@@ -57,60 +56,80 @@ describe('SoundToggle', () => {
   })
 })
 
-describe('Hint', () => {
-  it('shows the current toy hint until it is seen', () => {
+describe('InfoCard', () => {
+  const card = () => within(screen.getByRole('region', { name: 'Instructions' }))
+
+  it('names the pop-it shape and how to play it, and keeps it there', () => {
     act(() => useApp.getState().setToy('popit'))
-    render(<Hint />)
-    expect(screen.getByText('tap or drag to pop')).toHaveAttribute('data-visible', 'true')
+    render(<InfoCard />)
+    expect(card().getByText('round')).toBeInTheDocument()
+    expect(card().getByText('tap or drag to pop')).toBeInTheDocument()
     act(() => useApp.getState().markHintSeen('popit'))
-    expect(screen.getByText('tap or drag to pop')).toHaveAttribute('data-visible', 'false')
-    expect(screen.getByText('tap or drag to pop')).toHaveAttribute('aria-hidden', 'true')
+    expect(card().getByText('tap or drag to pop')).toBeVisible()
+    act(() => useApp.getState().setPopitVariant('watermelon'))
+    expect(card().getByText('watermelon')).toBeInTheDocument()
   })
 
-  it('follows the slime build step', () => {
-    render(<Hint />)
-    expect(screen.queryByText('turn a knob')).toBeNull()
-    act(() => useBuild.getState().send({ type: 'dispense', kind: 'star' }))
-    act(() => useBuild.getState().send({ type: 'next' }))
-    expect(screen.getByText('pick a base')).toHaveAttribute('data-visible', 'true')
+  it('tells the spinner to flick, with no action', () => {
+    act(() => useApp.getState().setToy('spinner'))
+    render(<InfoCard />)
+    expect(card().getByText('flick to spin')).toBeInTheDocument()
+    expect(card().queryAllByRole('button')).toHaveLength(0)
   })
 })
 
-describe('SlimeSteps', () => {
+describe('slime card and steps', () => {
   const steps = () => within(screen.getByRole('list', { name: 'Slime steps' }))
+  const current = () => steps().getAllByRole('button').findIndex((b) => b.getAttribute('aria-current') === 'step')
 
-  const current = () => steps().getAllByRole('listitem').findIndex((li) => li.getAttribute('aria-current') === 'step')
-
-  it('walks the four steps with few, one-word controls', () => {
-    render(<SlimeSteps />)
-    // Four dots; only the current step is named.
+  it('walks the four steps: the card holds the instruction and action, the column the steps', () => {
+    render(
+      <>
+        <InfoCard />
+        <StepRail />
+      </>,
+    )
+    // Four round step buttons; the current one is named beside it, the ones ahead can't be pressed.
     expect(steps().getAllByRole('listitem')).toHaveLength(4)
     expect(current()).toBe(0)
-    expect(screen.getByText('charms', { selector: '.step-name' })).toBeInTheDocument()
+    expect(screen.getByText('charms', { selector: '.rail-label' })).toBeInTheDocument()
+    expect(steps().getByRole('button', { name: 'material' })).toBeDisabled()
     expect(screen.getByText('0/12')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'next' })).toBeDisabled()
 
     act(() => useBuild.getState().send({ type: 'dispense', kind: 'heart' }))
     expect(screen.getByText('2/12')).toBeInTheDocument()
-    expect(screen.queryByText(/hearts/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'next' }))
     expect(current()).toBe(1)
-    expect(screen.getByText('material', { selector: '.step-name' })).toBeInTheDocument()
+    expect(screen.getByText('pick a base')).toBeInTheDocument()
 
     const bases = within(screen.getByRole('group', { name: 'Slime base' }))
     expect(bases.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Butter', 'Clear', 'Crunchy'])
     expect(screen.getByRole('button', { name: 'next' })).toBeDisabled()
     fireEvent.click(bases.getByRole('button', { name: 'Butter' }))
     expect(useBuild.getState().build.material).toBe('butter')
+    // The base's name and its few words show in the card.
+    expect(screen.getByText('soft and spreadable')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'next' }))
 
+    // The toppings tools hang under their step in the column.
     const tools = within(screen.getByRole('group', { name: 'Topping' }))
-    expect(tools.getAllByRole('button').map((b) => b.textContent)).toEqual(['glitter', 'drizzle', 'charms'])
+    expect(tools.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['glitter', 'drizzle', 'charms'])
     expect(tools.getByRole('button', { name: 'charms' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(tools.getByRole('button', { name: 'glitter' }))
     expect(useBuild.getState().tool).toBe('glitter')
+    expect(screen.getByText('glitter', { selector: '.rail-label' })).toBeInTheDocument()
+
+    // A done step takes you back to it, keeping what was made.
+    fireEvent.click(steps().getByRole('button', { name: 'back to material' }))
+    expect(useBuild.getState().build.step).toBe('material')
+    expect(useBuild.getState().build.material).toBe('butter')
+    expect(screen.queryByRole('group', { name: 'Topping' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+
     fireEvent.click(screen.getByRole('button', { name: 'done' }))
     expect(current()).toBe(3)
+    expect(screen.getByText('press and pull')).toBeInTheDocument()
     expect(useApp.getState().lastSlime?.material).toBe('butter')
 
     fireEvent.click(screen.getByRole('button', { name: 'again' }))
@@ -124,8 +143,8 @@ describe('ResetButton', () => {
     render(<ResetButton />)
     const btn = screen.getByRole('button', { name: 'reset' })
     expect(btn).toHaveAttribute('type', 'button')
-    // An icon, not a word in a row of tabs.
-    expect(btn.textContent).toBe('')
+    // A round icon in the right-hand column, its label only on hover or focus.
+    expect(btn).toHaveClass('rail-btn')
     expect(btn).toBeDisabled()
     act(() => useLive.getState().setPopState(2, false))
     expect(btn).toBeEnabled()
@@ -168,22 +187,5 @@ describe('PopItNav', () => {
     swipe('touch', -30)
     swipe('touch', -80, 120)
     expect(useApp.getState().popitVariant).toBe('round')
-  })
-})
-
-describe('shape caption', () => {
-  it('names the new shape for a moment, then fades', () => {
-    vi.useFakeTimers()
-    act(() => {
-      useApp.getState().setToy('popit')
-      useApp.getState().markHintSeen('popit')
-    })
-    render(<Hint />)
-    expect(screen.queryByText('popsicle')).toBeNull()
-    act(() => useApp.getState().setPopitVariant('popsicle'))
-    expect(screen.getByText('popsicle')).toHaveAttribute('data-visible', 'true')
-    act(() => vi.advanceTimersByTime(CAPTION_MS + 10))
-    expect(screen.getByText('popsicle')).toHaveAttribute('data-visible', 'false')
-    vi.useRealTimers()
   })
 })

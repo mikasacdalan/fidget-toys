@@ -26,15 +26,45 @@ export function framing(
   return { distance, offsetY: (height - free) / 2 - top }
 }
 
-/** The stage's camera and the screen space the UI leaves it, per toy (pixels at top and bottom). */
+/** Below this window width the controls take their compact layout (see styles.css). */
+export const COMPACT_MAX_W = 640
+const windowWidth = () => (typeof window === 'undefined' ? 1280 : window.innerWidth)
+export const isCompact = (width = windowWidth()) => width < COMPACT_MAX_W
+
+/**
+ * Pixels the UI takes above and below the toy. Wide: only the header above and the dock below
+ * (the instruction card sits bottom-left and the step column on the right, both beside the toy).
+ * Compact: the step row sits under the header and the card spans the screen above the dock.
+ */
+export function uiMargins(toy: 'slime' | 'popit' | 'spinner', width = windowWidth()): { top: number; bottom: number } {
+  if (!isCompact(width)) return { top: 56, bottom: 100 }
+  return { top: 104, bottom: { slime: 204, popit: 150, spinner: 140 }[toy] }
+}
+
+/**
+ * The stage's camera and the screen space the UI leaves it, per toy. The margins are read when
+ * the camera is placed (on every resize), so they follow the layout.
+ */
 export const STAGE = {
   fov: 35,
   fitH: 4.0,
   /** Width to fit. The pop-it leaves room at its sides for the shape chevrons. */
   fitW: { slime: 5.0, popit: 5.6, spinner: 5.0 },
-  uiTop: 56,
-  uiBottom: { slime: 182, popit: 108, spinner: 108 },
-} as const
+  get uiTop() {
+    return uiMargins('slime').top
+  },
+  uiBottom: {
+    get slime() {
+      return uiMargins('slime').bottom
+    },
+    get popit() {
+      return uiMargins('popit').bottom
+    },
+    get spinner() {
+      return uiMargins('spinner').bottom
+    },
+  },
+}
 
 /**
  * Where a toy of half width `halfW` (world units, at the origin) sits on screen: its centre's
