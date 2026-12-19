@@ -6,6 +6,7 @@ import {
   bubblesAlongPath,
   COLLAR_R,
   insidePolygon,
+  isPopVariant,
   offsetOutline,
   outlineNormals,
   POP_LAYOUTS,
@@ -20,7 +21,9 @@ import {
 import { isSettled, stepSpring, type Spring } from '../../lib/spring'
 import { play, playAny } from '../../audio/sounds'
 import { useApp } from '../../state/store'
-import { useLive } from '../../state/live'
+import { useLive, popGrab } from '../../state/live'
+import { useScene } from '../../state/scene'
+import { parseScene } from '../../lib/transition'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { discRaycast, flatRaycast } from '../../lib/raycast'
 
@@ -406,7 +409,11 @@ function Bubble({ x, z, popped, materials, resetDelay, onDown }: BubbleProps) {
 
 /** The pop-it in the chosen shape. Switching shape starts a fresh sheet. */
 export function PopIt() {
-  const variant = useApp((s) => s.popitVariant)
+  const chosen = useApp((s) => s.popitVariant)
+  // The shape on screen follows the scene transition: the old one slides out first.
+  const shown = useScene((s) => s.tr.shown)
+  const { toy, part } = parseScene(shown)
+  const variant = toy === 'popit' && isPopVariant(part) ? part : chosen
   return <PopItSheet key={variant} layout={POP_LAYOUTS[variant]} />
 }
 
@@ -602,6 +609,7 @@ function PopItSheet({ layout }: { layout: PopLayout }) {
         ref={lift}
         onPointerDown={(e) => {
           pointerDown.current = true
+          popGrab.active = true
           recordPoint(e)
         }}
         onPointerMove={onMove}
@@ -640,6 +648,7 @@ function PopItSheet({ layout }: { layout: PopLayout }) {
                     resetDelay={resetDelays ? 40 + i * 16 : 0}
                     onDown={(e) => {
                       pointerDown.current = true
+                      popGrab.active = true
                       recordPoint(e)
                       doPop(i)
                     }}

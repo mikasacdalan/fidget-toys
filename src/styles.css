@@ -39,14 +39,14 @@ body {
   right: 0;
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
   pointer-events: none;
 }
 
 .top > * { pointer-events: auto; }
 
-.wordmark { font-weight: 500; letter-spacing: 0.04em; color: var(--ink-soft); }
+.wordmark { font-weight: 500; letter-spacing: 0.04em; color: var(--ink-soft); min-height: 44px; display: flex; align-items: center; }
 
 button {
   font: inherit;
@@ -59,7 +59,7 @@ button {
 
 button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; border-radius: 999px; }
 
-.top-controls { display: flex; align-items: center; gap: 4px; }
+.top-controls { display: flex; flex-direction: column; align-items: flex-end; }
 
 .sound-toggle { color: var(--ink-soft); padding: 10px 0 10px 12px; }
 
@@ -69,7 +69,8 @@ button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; bor
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 140px);
+  /* Just above the dock; the slime lifts it over its step controls. */
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 62px);
   margin: 0;
   text-align: center;
   color: var(--ink-soft);
@@ -140,7 +141,7 @@ button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; bor
 .sound-toggle { min-height: 44px; min-width: 44px; }
 
 /* Building a slime: four small dots with the current step's name, then the step's controls. */
-.slime-steps { display: flex; flex-direction: column; align-items: center; gap: 0; }
+.slime-steps { display: flex; flex-direction: column; align-items: center; gap: 0; margin-bottom: 10px; }
 .step-dots { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); }
 .steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .steps li { width: 5px; height: 5px; border-radius: 50%; background: rgba(59, 58, 54, 0.22); }
@@ -153,22 +154,23 @@ button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; bor
 .quiet-btn[aria-pressed='true'] { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
 .quiet-btn:disabled { opacity: 0.35; cursor: default; }
 /* The slime's footer is taller: lift its hint above it. */
-.app[data-toy='slime'] .hint { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 136px); }
+.app[data-toy='slime'] .hint { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 146px); }
 /* The chosen base's name, floating quietly above the mixing bowl. */
 .material-name { margin: 0; text-align: center; color: var(--ink); font-size: 14px; letter-spacing: 0.02em; white-space: nowrap; pointer-events: none; user-select: none; }
 .material-name small { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 11px; letter-spacing: 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 
-.reset-btn { color: var(--ink-soft); min-height: 44px; min-width: 44px; padding: 0 12px; transition: opacity 200ms ease; }
-.reset-btn:disabled { opacity: 0.35; cursor: default; }
-/* The pop-it's footer: three small shape icons and reset, on one line. */
-.popit-controls { display: flex; align-items: center; gap: 4px; }
-.shapes { display: flex; }
-.shape-btn { width: 40px; height: 44px; display: grid; place-items: center; color: var(--ink-soft); border-radius: 999px; position: relative; transition: color 200ms ease; }
-.shape-btn svg { width: 18px; height: 18px; }
-.shape-btn[aria-pressed='true'] { color: var(--ink); }
-.shape-btn[aria-pressed='true']::after { content: ''; position: absolute; bottom: 5px; width: 3px; height: 3px; border-radius: 50%; background: var(--ink); }
-@media (prefers-reduced-motion: reduce) { .reset-btn, .quiet-btn, .shape-btn { transition: none; } }
+/* Pop-it reset: a small circular arrow under the sound toggle. */
+.reset-btn { color: var(--ink-soft); width: 44px; height: 44px; display: grid; place-items: center; margin-right: -12px; transition: opacity 200ms ease; }
+.reset-btn svg { width: 18px; height: 18px; }
+.reset-btn:disabled { opacity: 0.3; cursor: default; }
+/* The pop-it's shape chevrons, either side of the toy (placed by PopItNav). */
+.shape-nav { position: absolute; width: 44px; height: 44px; transform: translate(-50%, -50%); display: grid; place-items: center; color: var(--ink-soft); border-radius: 999px; transition: color 200ms ease; }
+.shape-nav svg { width: 18px; height: 18px; }
+.shape-nav:hover { color: var(--ink); }
+/* While a scene eases out, the canvas takes no input: it goes to the scene coming in. */
+.app[data-phase='out'] .stage { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .reset-btn, .quiet-btn, .shape-nav { transition: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   body, .hint { transition: none; }

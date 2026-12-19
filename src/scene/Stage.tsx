@@ -2,22 +2,19 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei'
-import { framing } from '../lib/camera'
+import { framing, STAGE } from '../lib/camera'
+import { look } from '../lib/transition'
+import { useScene } from '../state/scene'
+import { useReducedMotion } from '../hooks/useReducedMotion'
 import { pickDpr } from '../lib/quality'
 import { createFrameStats, recordFrame } from '../lib/frameWatch'
 import type { Floor, Toy } from '../lib/toys'
 import { useLive } from '../state/live'
 import { Backdrop } from './Backdrop'
 
-const FOV = 35
+const FOV = STAGE.fov
 const ELEVATION = THREE.MathUtils.degToRad(50)
-const FIT_W = 5.0
-const FIT_H = 4.0
 const LOOK_AT = new THREE.Vector3(0, 0.3, 0)
-
-/** Pixels the UI takes at the top (wordmark, sound) and bottom (hint, controls, dock), per toy. */
-const UI_TOP = 56
-const UI_BOTTOM: Record<Toy, number> = { slime: 172, popit: 128, spinner: 112 }
 
 /** Places the camera so the toy fits, centred in the band the UI leaves free, never under the text. */
 function CameraRig({ toy }: { toy: Toy }) {
@@ -25,7 +22,7 @@ function CameraRig({ toy }: { toy: Toy }) {
   const size = useThree((s) => s.size)
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {
-    const { distance: d, offsetY } = framing(camera.fov, size.width, size.height, UI_TOP, UI_BOTTOM[toy], FIT_W, FIT_H)
+    const { distance: d, offsetY } = framing(camera.fov, size.width, size.height, STAGE.uiTop, STAGE.uiBottom[toy], STAGE.fitW[toy], STAGE.fitH)
     camera.position.set(0, LOOK_AT.y + Math.sin(ELEVATION) * d, Math.cos(ELEVATION) * d)
     camera.lookAt(LOOK_AT)
     camera.setViewOffset(size.width, size.height, 0, offsetY, size.width, size.height)
@@ -33,6 +30,34 @@ function CameraRig({ toy }: { toy: Toy }) {
     invalidate()
   }, [camera, size, toy, invalidate])
   return null
+}
+
+/** Steps the scene transition while one runs, rendering only then. */
+function SceneDriver() {
+  const invalidate = useThree((s) => s.invalidate)
+  const reduced = useReducedMotion()
+  useEffect(() => useScene.subscribe(() => invalidate()), [invalidate])
+  useFrame((state, dt) => {
+    const scene = useScene.getState()
+    if (scene.tr.phase === 'idle') return
+    // A long gap (a hidden tab) should not skip the whole fade in one frame.
+    scene.tick(Math.min(dt, 1 / 30), reduced)
+    state.invalidate()
+  })
+  return null
+}
+
+/** Moves and fades (with the backdrop's help) whatever scene is shown, as the transition says. */
+function SceneLayer({ children }: { children: ReactNode }) {
+  const group = useRef<THREE.Group>(null)
+  const reduced = useReducedMotion()
+  useFrame(() => {
+    const g = group.current
+    if (!g) return
+    const l = look(useScene.getState().tr, reduced)
+    g.position.set(l.x, l.y, 0)
+  })
+  return <group ref={group}>{children}</group>
 }
 
 /** Demand-safe quality watch: idle gaps reset the window instead of counting as slow frames. */
@@ -75,7 +100,7 @@ export function Stage({ toy, floor, children }: { toy: Toy; floor: Floor; childr
         }}
       />
       <CameraRig toy={toy} />
-      {/* The rug, baked once into the scene background (see-through materials sample it). */}
+      {/* The rug, baked once and drawn behind everything (see-through materials sample it). */}
       <Backdrop toy={toy} floor={floor} />
       <ambientLight intensity={0.3} />
       {/* Key light. Only meshes that opt in cast or receive its shadow; a wide filter radius keeps the edges soft. */}
@@ -103,7 +128,10 @@ export function Stage({ toy, floor, children }: { toy: Toy; floor: Floor; childr
         <Lightformer form="rect" intensity={3} position={[2.5, 3, 3]} scale={[0.3, 4, 1]} />
         <Lightformer form="ring" intensity={0.6} position={[0, 6, -4]} scale={3} />
       </Environment>
-      <group position={[0, REST_Y, 0]}>{children}</group>
+      <SceneDriver />
+      <group position={[0, REST_Y, 0]}>
+        <SceneLayer>{children}</SceneLayer>
+      </group>
       <ContactShadows position={[0, FUR_CONTACT_Y, 0]} opacity={0.42} blur={2.6} scale={10} far={2.5} resolution={512} frames={Infinity} />
     </Canvas>
   )

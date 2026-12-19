@@ -28,3 +28,9 @@ export const useLive = create<LiveState>()((set) => ({
     set((s) => (s.poppedCount === poppedCount && s.popitFlipping === popitFlipping ? s : { poppedCount, popitFlipping })),
   setLowQuality: (lowQuality) => set({ lowQuality }),
 }))
+
+/**
+ * Whether the pointer that is down now went down on the pop-it (set by the pop-it, cleared on
+ * every new press), so a swipe across the rug can change shape without a drag-to-pop doing so.
+ */
+export const popGrab = { active: false }

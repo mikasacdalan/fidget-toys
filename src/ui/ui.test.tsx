@@ -1,11 +1,14 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useApp } from '../state/store'
 import { useLive } from '../state/live'
 import { Dock } from './Dock'
 import { Hint } from './Hint'
 import { ResetButton } from './ResetButton'
-import { PopItControls } from './PopItControls'
+import { PopItNav } from './PopItNav'
+import { CAPTION_MS } from './Hint'
+import { useScene } from '../state/scene'
+import { createTransition } from '../lib/transition'
 import { SoundToggle } from './SoundToggle'
 import { SlimeSteps } from './SlimeSteps'
 import { useBuild } from '../state/build'
@@ -122,6 +125,8 @@ describe('ResetButton', () => {
     render(<ResetButton />)
     const btn = screen.getByRole('button', { name: 'reset' })
     expect(btn).toHaveAttribute('type', 'button')
+    // An icon, not a word in a row of tabs.
+    expect(btn.textContent).toBe('')
     expect(btn).toBeDisabled()
     act(() => useLive.getState().setPopState(2, false))
     expect(btn).toBeEnabled()
@@ -137,18 +142,49 @@ describe('ResetButton', () => {
   })
 })
 
-describe('PopItControls', () => {
-  it('offers three shapes, marks the current one and remembers a pick', () => {
-    render(<PopItControls />)
-    const shapes = within(screen.getByRole('group', { name: 'Pop-it shape' }))
-    expect(shapes.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Round', 'Popsicle', 'Watermelon'])
-    expect(shapes.getByRole('button', { name: 'Round' })).toHaveAttribute('aria-pressed', 'true')
-    const popsicle = shapes.getByRole('button', { name: 'Popsicle' })
-    popsicle.focus()
-    fireEvent.click(popsicle, { detail: 1 })
+describe('PopItNav', () => {
+  beforeEach(() => useScene.setState({ tr: createTransition('popit:round', true), queue: [] }))
+
+  it('steps through the shapes either way, wrapping round, and slides the scene that way', () => {
+    render(<PopItNav />)
+    fireEvent.click(screen.getByRole('button', { name: 'next shape' }), { detail: 1 })
     expect(useApp.getState().popitVariant).toBe('popsicle')
-    expect(popsicle).toHaveAttribute('aria-pressed', 'true')
-    expect(popsicle).not.toBe(document.activeElement)
-    expect(screen.getByRole('button', { name: 'reset' })).toBeInTheDocument()
+    expect(useScene.getState().tr).toMatchObject({ target: 'popit:popsicle', phase: 'out', style: 'shape', dir: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'previous shape' }))
+    fireEvent.click(screen.getByRole('button', { name: 'previous shape' }))
+    expect(useApp.getState().popitVariant).toBe('watermelon')
+  })
+
+  it('changes shape on a horizontal touch swipe off the toy, not on a mouse drag', () => {
+    render(<PopItNav />)
+    const swipe = (pointerType: string, dx: number, dy = 0) => {
+      fireEvent.pointerDown(window, { pointerType, isPrimary: true, pointerId: 1, clientX: 200, clientY: 300 })
+      fireEvent.pointerUp(window, { pointerType, isPrimary: true, pointerId: 1, clientX: 200 + dx, clientY: 300 + dy })
+    }
+    swipe('touch', -120)
+    expect(useApp.getState().popitVariant).toBe('popsicle')
+    swipe('touch', 120)
+    expect(useApp.getState().popitVariant).toBe('round')
+    swipe('mouse', -120)
+    swipe('touch', -30)
+    swipe('touch', -80, 120)
+    expect(useApp.getState().popitVariant).toBe('round')
+  })
+})
+
+describe('shape caption', () => {
+  it('names the new shape for a moment, then fades', () => {
+    vi.useFakeTimers()
+    act(() => {
+      useApp.getState().setToy('popit')
+      useApp.getState().markHintSeen('popit')
+    })
+    render(<Hint />)
+    expect(screen.queryByText('popsicle')).toBeNull()
+    act(() => useApp.getState().setPopitVariant('popsicle'))
+    expect(screen.getByText('popsicle')).toHaveAttribute('data-visible', 'true')
+    act(() => vi.advanceTimersByTime(CAPTION_MS + 10))
+    expect(screen.getByText('popsicle')).toHaveAttribute('data-visible', 'false')
+    vi.useRealTimers()
   })
 })

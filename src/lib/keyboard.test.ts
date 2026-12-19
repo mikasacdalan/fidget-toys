@@ -20,6 +20,9 @@ describe('keyToAction', () => {
 
   it('r resets, only on the pop-it', () => {
     expect(keyToAction('r', 'popit')).toEqual({ type: 'reset' })
+    expect(keyToAction('[', 'popit')).toEqual({ type: 'shape', dir: -1 })
+    expect(keyToAction(']', 'popit')).toEqual({ type: 'shape', dir: 1 })
+    expect(keyToAction(']', 'slime')).toBeNull()
     expect(keyToAction('r', 'slime')).toBeNull()
     expect(keyToAction('r', 'spinner')).toBeNull()
   })

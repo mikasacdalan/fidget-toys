@@ -38,10 +38,22 @@ Status: planned. Nothing built yet.
 
 ## Layout
 
-- One toy fills the screen, centred.
-- A small, quiet dock at the bottom holds three toy icons for switching.
-- The sound toggle sits in the top corner.
-- Switching toys is a short, soft transition.
+- One toy fills the screen, centred, in the band the header and footer leave free. Nothing sits over the toy.
+- A small, quiet dock at the bottom holds three toy icons for switching. It is the only row of tabs: nothing icon-like is stacked above it.
+- The sound toggle sits in the top corner. On the pop-it, a small circular-arrow reset button sits under it.
+- Each toy's controls say what they are: the slime's steps are dots, its actions words, set apart from the dock by clear space. The pop-it's shape is changed in the scene (chevrons at its sides), not from a row of icons.
+- One quiet line just above the dock (above the slime's step controls) holds the first-use hint, or the pop-it shape's name for a moment after it changes.
+
+### Transitions
+
+A small state machine (`src/lib/transition.ts`) moves between scenes: a toy, a pop-it shape or a slime stage (dispensers, bowl, tub; the tub stays put from toppings to play). The shown scene eases out, then the next is shown and eases in.
+- **Toy:** the old toy fades and sinks a little (about 250 ms, ease-in); the new one fades up and rises into place (about 300 ms, soft ease-out).
+- **Pop-it shape:** the old shape slides out the way of the chevron (› to the left) and fades; the new one slides in from the other side (about 150 + 200 ms).
+- **Slime stage:** the same fade with a smaller sink and rise.
+- The fade is drawn by laying the baked rug back over the toy, so it also fades the toy's shadow and needs no change to the toy's materials. The rug for the new scene is baked at the swap, while nothing stands on it, and fades in over the old bake (about 300 ms), so the pressed pile never pops.
+- With reduced motion: plain, quick fades only (about 100 ms each way).
+- Asking for another scene mid-fade retargets (the latest wins); asking for the shown one again turns the fade round from where it is. The controls switch at once. While a scene eases out the canvas takes no pointer input, and a key press for the toy (space, R) waits for the fade to finish and goes to the new scene.
+- Frames are drawn only while a transition runs.
 
 ## Toys
 
@@ -78,9 +90,9 @@ Each base changes how deep and how fast a finger sinks, how the folds spread, an
 
 - Three shapes, each with thin ridges between its rows and the same raised, rounded rim (data in `src/lib/popLayout.ts`):
   - **Round:** 28 bubbles in rows of 3, 5, 6, 6, 5 and 3, in a dusty pastel pink.
-  - **Popsicle:** an ice lolly with a rounded top, a bite out of the top-left corner and a stick. Rows of 2, 4, 5, 5, 5, 5, 5, then one bubble on the stick (32). Butter, rose and lavender bands from the top, and a butter stick.
-  - **Watermelon:** a slice pointing up. Rose flesh in rows of 2, 4, 5, 6 and 4, then a curved mint rind behind a curved ridge, holding 8 bubbles along its arc (29).
-- Three small shape icons beside "reset" in the footer pick the shape. The choice is saved; switching starts a fresh sheet (popped bubbles are not kept per shape). Each shape is drawn at its own size so all three fit the same framing, and presses its own footprint into the rug.
+  - **Popsicle:** an ice lolly with a rounded top, a clean round bite out of the top-left corner and a stick. Rows of 2, 4, 5, 5, 5, 5, 5, then one bubble on the stick (32), every row centred; the five-wide body rows have the same margin to the rim on both sides. Butter for the 2 and 4 rows, rose for three rows, lavender for two, and a butter stick. Each band starts and ends on a ridge line (the stick where it leaves the body), blended no wider than the ridge. The bite stays above the first ridge, so every ridge runs wall to wall.
+  - **Watermelon:** a slice pointing up. Rose flesh in rows of 2, 4, 5, 6 and 4, each centred, then a curved mint rind behind a curved ridge, holding 8 bubbles evenly along its arc (29). Flesh and rind meet on that ridge.
+- Change shape with the quiet chevrons (‹ ›) either side of the toy, a left or right swipe on touch (one that does not start on the toy, so a drag still pops), or the `[` and `]` keys. The shape's name shows under it for about 1.5 s, then fades. The choice is saved; switching starts a fresh sheet (popped bubbles are not kept per shape). Each shape is drawn as large as the framing allows (the popsicle by its height, the watermelon by its width), and presses its own footprint into the rug.
 - Tap a bubble to pop it. Drag across bubbles to pop several at once.
 - When every bubble is popped, it flips over side to side with a soft animation, so you can pop the other side. The far side is the mirror image (the popsicle's bite moves to the other corner).
 
@@ -116,14 +128,14 @@ The pop-it starts fresh every visit. A fresh sheet is part of the fun.
 ## Accessibility
 
 - Respect `prefers-reduced-motion`. Keep the interactions, but calm the camera moves and transitions.
-- Keyboard on desktop: 1/2/3 or arrow keys switch toys. Space spins the spinner or pops the next bubble; on the slime it turns the next knob, picks the next base, adds a topping or pokes, by step. Enter moves the slime on to its next step. R (or the quiet "reset" button in the footer) puts every pop-it bubble back up on the current side, without a flip.
+- Keyboard on desktop: 1/2/3 or arrow keys switch toys. Space spins the spinner or pops the next bubble; on the slime it turns the next knob, picks the next base, adds a topping or pokes, by step. Enter moves the slime on to its next step. R (or the small reset button under the sound toggle) puts every pop-it bubble back up on the current side, without a flip. `[` and `]` change the pop-it's shape.
 - Good contrast on all UI.
 
 ## Performance
 
 - Target 60fps on an iPhone from about 3 years ago and on mid-range Android.
 - Lower the pixel ratio and use simpler shading on weak GPUs. If the frame rate drops, the slime uses a lighter mesh and the clear jelly turns opaque-ish (no see-through).
-- Stop rendering when nothing is moving or the tab is hidden, to save battery. People may leave it open.
+- Stop rendering when nothing is moving or the tab is hidden, to save battery. People may leave it open. Transitions render only while they run.
 
 ## Tech
 

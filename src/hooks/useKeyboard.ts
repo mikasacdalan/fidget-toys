@@ -3,6 +3,7 @@ import { keyToAction } from '../lib/keyboard'
 import { useApp } from '../state/store'
 import { useLive } from '../state/live'
 import { useBuild } from '../state/build'
+import { stepShape, useScene } from '../state/scene'
 
 export function useKeyboard() {
   useEffect(() => {
@@ -15,9 +16,11 @@ export function useKeyboard() {
       if (!action) return
       e.preventDefault()
       if (action.type === 'select') useApp.getState().setToy(action.toy)
-      else if (action.type === 'reset') useLive.getState().requestReset()
+      else if (action.type === 'shape') stepShape(action.dir)
       else if (action.type === 'advance') useBuild.getState().send({ type: 'next' })
-      else useLive.getState().firePrimary()
+      // Toy actions wait for a scene change on screen to finish, then go to the toy shown.
+      else if (action.type === 'reset') useScene.getState().defer(() => useLive.getState().requestReset())
+      else useScene.getState().defer(() => useLive.getState().firePrimary())
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

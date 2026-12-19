@@ -15,11 +15,14 @@ import { App } from './App'
 import { useApp } from './state/store'
 import { useBuild } from './state/build'
 import { createBuild } from './lib/diySlime'
+import { useScene } from './state/scene'
+import { createTransition } from './lib/transition'
 
 beforeEach(() => {
   localStorage.clear()
   useApp.setState(useApp.getInitialState())
   useBuild.setState({ build: createBuild(1), tool: 'charms' })
+  useScene.setState({ tr: createTransition('slime:charms', true), queue: [] })
 })
 
 describe('App', () => {
@@ -42,12 +45,25 @@ describe('App', () => {
     expect(screen.queryByRole('list', { name: 'Slime steps' })).toBeNull()
   })
 
-  it('shows the pop-it shapes and reset only on the pop-it', () => {
+  it('shows the shape chevrons and reset only on the pop-it, and no second row of tabs', () => {
     render(<App />)
-    expect(screen.queryByRole('group', { name: 'Pop-it shape' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'next shape' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'reset' })).toBeNull()
     act(() => useApp.getState().setToy('popit'))
-    expect(screen.getByRole('group', { name: 'Pop-it shape' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'reset' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'next shape' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'previous shape' })).toBeInTheDocument()
+    // Reset sits up top with the sound toggle, not in the footer over the dock.
+    expect(screen.getByRole('banner')).toContainElement(screen.getByRole('button', { name: 'reset' }))
+    expect(screen.getByRole('contentinfo').querySelectorAll('button')).toHaveLength(3)
+  })
+
+  it('asks the canvas for the scene the controls point at', () => {
+    render(<App />)
+    act(() => useApp.getState().setToy('popit'))
+    expect(useScene.getState().tr.target).toBe('popit:round')
+    fireEvent.keyDown(window, { key: ']' })
+    expect(useApp.getState().popitVariant).toBe('popsicle')
+    expect(useScene.getState().tr.target).toBe('popit:popsicle')
   })
 
   it('Enter moves the slime build on once the step allows it', () => {
