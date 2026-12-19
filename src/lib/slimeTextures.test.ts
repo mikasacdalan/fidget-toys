@@ -18,13 +18,15 @@ describe('slime textures', () => {
     expect(SLIME.butter.crunch).toBe(0)
   })
 
-  it('each base drags with its own loop; clear and crunchy add pops now and then, butter none', () => {
+  it('each base drags and stirs with its own loops, with sparse one-shots and a fold sound of its own', () => {
     expect(new Set(SLIME_TEXTURES.map((t) => SLIME[t].sounds.drag)).size).toBe(3)
     for (const t of SLIME_TEXTURES) expect(LOOP_NAMES).toContain(SLIME[t].sounds.drag)
-    expect(SLIME.clear.sounds.pops.length).toBeGreaterThan(0)
-    expect(SLIME.crunchy.sounds.pops.length).toBeGreaterThan(0)
-    expect(SLIME.butter.sounds.pops).toEqual([])
-    expect(SLIME.butter.sounds.voice.popsPerS).toBe(0)
+    expect(new Set(SLIME_TEXTURES.map((t) => SLIME[t].sounds.stir)).size).toBe(3)
+    for (const t of SLIME_TEXTURES) {
+      expect(LOOP_NAMES).toContain(SLIME[t].sounds.stir)
+      expect(SLIME[t].sounds.pops.length).toBeGreaterThan(0)
+      expect(SLIME[t].sounds.fold.length).toBeGreaterThan(0)
+    }
     // Pops stay occasional.
     for (const t of SLIME_TEXTURES) expect(SLIME[t].sounds.voice.popsPerS).toBeLessThanOrEqual(2)
   })
@@ -32,8 +34,8 @@ describe('slime textures', () => {
   it('every texture has a press sound, and every sound name exists', () => {
     for (const t of SLIME_TEXTURES) {
       expect(SLIME[t].sounds.press.length).toBeGreaterThan(0)
-      const { press, release, drag, pops } = SLIME[t].sounds
-      for (const kind of [press, release, [drag], pops]) {
+      const { press, release, drag, pops, fold, stir } = SLIME[t].sounds
+      for (const kind of [press, release, [drag], pops, fold, [stir]]) {
         for (const s of kind) {
           expect(SOUND_NAMES).toContain(s)
           expect(existsSync(`public/sounds/${s}.wav`)).toBe(true)

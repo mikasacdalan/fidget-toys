@@ -11,6 +11,7 @@ PEAK = 10 ** (-3 / 20)
 # name: (clip, start s, length s, extra ffmpeg filter)
 SOFT = 'afftdn=nr=12:nf=-60,alimiter=limit=0.5:attack=4:release=80:level=false'
 LOUD = 'highpass=f=90,alimiter=limit=0.5:attack=2:release=60:level=false'
+CLEAN = 'highpass=f=90,afftdn=nr=14:nf=-55,alimiter=limit=0.5:attack=2:release=60:level=false'
 QUIET = 'highpass=f=90,afftdn=nr=12:nf=-60,volume=26dB,alimiter=limit=0.4:attack=2:release=60:level=false'
 CUTS = {
     # pop video, 1:31-1:34 section. Each cut starts 2 ms before a pop's onset (found in the
@@ -38,10 +39,21 @@ CUTS = {
     'crunch-1': ('crunch.wav', 25.99, 0.45, LOUD),
     'crunch-2': ('crunch.wav', 23.62, 0.45, LOUD),
     'crunch-3': ('crunch.wav', 32.14, 0.50, LOUD),
-    # material step: one soft, low wet plop of clear slime landing (clear.wav, 1:05.6), and a slow
-    # smear of the clay slime for the spatula's stir, both dulled so they sit quietly under the UI
+    # material step: one soft, low wet plop of clear slime landing (clear.wav, 1:05.6), dulled
     'base-plop': ('clear.wav', 65.64, 0.36, 'highpass=f=70,lowpass=f=2400,' + SOFT),
-    'stir': ('slime.wav', 20.0, 1.25, QUIET + ',lowpass=f=2600'),
+    # charms dropping: beads poured onto clear slime (crunch.wav 1:29.2-1:31.2)
+    'charm-drop-1': ('crunch.wav', 89.19, 0.42, CLEAN),
+    'charm-drop-2': ('crunch.wav', 90.50, 0.36, CLEAN),
+    'charm-drop-3': ('crunch.wav', 90.91, 0.30, CLEAN),
+    # clear jelly with beads kneaded and folded (crunch.wav 2:02.9-2:11): presses and fold slaps
+    'press-clear-1': ('crunch.wav', 122.98, 0.36, CLEAN + ',lowpass=f=9000'),
+    'press-clear-2': ('crunch.wav', 127.85, 0.32, CLEAN + ',lowpass=f=9000'),
+    'press-clear-3': ('crunch.wav', 128.45, 0.34, CLEAN + ',lowpass=f=9000'),
+    'fold-clear-1': ('crunch.wav', 129.28, 0.42, CLEAN + ',lowpass=f=8000'),
+    'fold-clear-2': ('crunch.wav', 130.87, 0.30, CLEAN + ',lowpass=f=8000'),
+    # a fold of the clay slime, and of the crunchy foam-bead slime (crunch.wav 0:26.45)
+    'fold-butter': ('slime.wav', 21.55, 0.50, QUIET + ',lowpass=f=3000'),
+    'fold-crunchy': ('crunch.wav', 26.45, 0.45, CLEAN),
 }
 
 # Drag loops for the slime: a dense stretch of handling, evened out with a compressor so single
@@ -49,13 +61,23 @@ CUTS = {
 # shifted round the loop to fill the gaps. name: (clip, start s, loop length s, filter, layers)
 SMOOTH = 'acompressor=threshold=-34dB:ratio=6:attack=4:release=90:makeup=6'
 LOOPS = {
-    # clear jelly squeezed and folded in the hands (clear.wav, 1:03.5-1:08)
-    'drag-glossy': ('clear.wav', 63.5, 4.0, 'highpass=f=110,lowpass=f=6500,' + SMOOTH, 3),
+    # clear jelly with beads kneaded and folded (crunch.wav 2:06.8-2:10.8)
+    'drag-clear': ('crunch.wav', 126.8, 4.0, CLEAN + ',lowpass=f=9000,' + SMOOTH, 3),
     # the clay slime smoothed and spread (slime.wav, 0:19.8-0:23)
     'drag-butter': ('slime.wav', 19.8, 3.0, QUIET + ',lowpass=f=4500,' + SMOOTH, 2),
     # the foam-bead slime pressed and worked flat (crunch.wav, 0:29.2-0:32.2)
-    'drag-crunchy': ('crunch.wav', 29.2, 3.0, 'highpass=f=100,lowpass=f=9000,' + SMOOTH, 3),
+    'drag-crunchy': ('crunch.wav', 29.2, 3.0, CLEAN + ',lowpass=f=9000,' + SMOOTH, 3),
+    # the spatula's stir in the bowl, one per base: thick creamy clay (slime.wav 0:20-0:23),
+    # wet sticky clear jelly (clear.wav 1:03.5-1:07.5), crackly foam beads (crunch.wav 0:26-0:29)
+    'stir-butter': ('slime.wav', 20.0, 3.0, QUIET + ',lowpass=f=1800,' + SMOOTH, 2),
+    'stir-clear': ('clear.wav', 63.5, 4.0, 'highpass=f=110,afftdn=nr=12:nf=-60,lowpass=f=4500,' + SMOOTH, 3),
+    'stir-crunchy': ('crunch.wav', 26.0, 3.0, CLEAN + ',lowpass=f=7000,' + SMOOTH, 3),
 }
+
+# Slime sounds are brought to one loudness (RMS), never past the peak, so none jumps out.
+ONESHOT_RMS_DB = -21
+LOOP_RMS_DB = -23
+LEVELLED = ('squish', 'release', 'poke', 'click', 'crunch', 'base-plop', 'charm-drop', 'press', 'fold')
 
 
 def ffmpeg_cut(clip, start, length, filt):
@@ -72,11 +94,18 @@ def write(path, x):
         w.writeframes(b''.join(struct.pack('<h', int(max(-1, min(1, v)) * 32767)) for v in x))
 
 
-def finish(x, fade_in=0.003, fade_out=0.05):
+def finish(x, fade_in=0.003, fade_out=0.05, rms_db=None):
     n, fi, fo = len(x), int(fade_in * SR), int(fade_out * SR)
     x = [v * min(1, i / fi if fi else 1, (n - 1 - i) / fo if fo else 1) for i, v in enumerate(x)]
     peak = max(abs(v) for v in x) or 1
-    return [v * PEAK / peak for v in x]
+    gain = PEAK / peak
+    if rms_db is None:
+        return [v * gain for v in x]
+    # To the loudness target: if that pushes the peaks over, let a soft saturation round them
+    # off (at most 6 dB of it), so sharp clicks do not leave the clip quieter than the rest.
+    rms = math.sqrt(sum(v * v for v in x) / max(1, n)) or 1
+    g = min(10 ** (rms_db / 20) / rms, gain * 2)
+    return [PEAK * math.tanh(v * g / PEAK) for v in x]
 
 
 def spin_loop():
@@ -106,13 +135,14 @@ def drag_loop(clip, start, L, filt, layers):
         sh = int(frac * nL)
         for i in range(nL):
             mixed[i] += out[(i + sh) % nL] * g
-    return finish(mixed, 0, 0)
+    return finish(mixed, 0, 0, LOOP_RMS_DB)
 
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     for name, (clip, start, length, filt) in CUTS.items():
-        write(OUT / f'{name}.wav', finish(ffmpeg_cut(clip, start, length, filt)))
+        level = ONESHOT_RMS_DB if name.startswith(LEVELLED) else None
+        write(OUT / f'{name}.wav', finish(ffmpeg_cut(clip, start, length, filt), rms_db=level))
     write(OUT / 'spin-loop.wav', spin_loop())
     for name, args in LOOPS.items():
         write(OUT / f'{name}.wav', drag_loop(*args))

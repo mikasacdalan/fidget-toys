@@ -44,7 +44,11 @@ export function setMuted(value: boolean) {
   if (value) stopAllLoops()
 }
 
-export function play(name: SoundName, baseVolume = 1) {
+/**
+ * Plays a one-shot with a little random pitch and loudness. `pan` (-1..1) places it left or right;
+ * `rate` scales its pitch on top of the random variation.
+ */
+export function play(name: SoundName, baseVolume = 1, pan = 0, rate = 1) {
   if (muted) return
   const h = get(name)
   if (states.get(name) !== 'loaded') return
@@ -53,12 +57,13 @@ export function play(name: SoundName, baseVolume = 1) {
   lastPlayed.set(name, now)
   const v = variation()
   const id = h.play()
-  h.rate(v.rate, id)
+  h.rate(v.rate * rate, id)
   h.volume(v.volume * baseVolume, id)
+  if (pan !== 0) h.stereo(Math.max(-1, Math.min(1, pan)), id)
 }
 
-export function playAny(names: readonly SoundName[], baseVolume = 1) {
-  if (names.length > 0) play(pickOne(names), baseVolume)
+export function playAny(names: readonly SoundName[], baseVolume = 1, pan = 0, rate = 1) {
+  if (names.length > 0) play(pickOne(names), baseVolume, pan, rate)
 }
 
 export function stopSpinLoop() {

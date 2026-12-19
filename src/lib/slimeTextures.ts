@@ -34,8 +34,12 @@ export type SlimeParams = {
     /** The seamless loop held while dragging, and how it follows the finger's speed. */
     drag: LoopName
     voice: LoopVoice
-    /** Air-bubble pops (or bead crackles) that ride on the drag now and then. */
+    /** Sparse one-shots that ride on the drag now and then: bubble pops, squelches or crackles. */
     pops: SoundName[]
+    /** A fold collapsing over itself. */
+    fold: SoundName[]
+    /** The spatula stirring it in the bowl (a loop, held while the spatula moves). */
+    stir: LoopName
   }
 }
 
@@ -58,8 +62,10 @@ export const SLIME: Record<SlimeTexture, SlimeParams> = {
       press: ['squish-butter-1', 'squish-butter-2'],
       release: ['release-butter'],
       drag: 'drag-butter',
-      voice: { gain: 0.4, rateSlow: 0.8, rateFast: 1, popsPerS: 0 },
-      pops: [],
+      voice: { gain: 0.5, rateSlow: 0.8, rateFast: 1, popsPerS: 0.6 },
+      pops: ['squish-butter-1', 'squish-butter-2'],
+      fold: ['fold-butter'],
+      stir: 'stir-butter',
     },
   },
   clear: {
@@ -77,11 +83,13 @@ export const SLIME: Record<SlimeTexture, SlimeParams> = {
     sinkTime: 0.8,
     ahead: 1.6,
     sounds: {
-      press: ['squish-glossy-1', 'squish-glossy-2'],
+      press: ['press-clear-1', 'press-clear-2', 'press-clear-3'],
       release: ['release-glossy'],
-      drag: 'drag-glossy',
-      voice: { gain: 0.55, rateSlow: 0.85, rateFast: 1.1, popsPerS: 1.2 },
+      drag: 'drag-clear',
+      voice: { gain: 0.55, rateSlow: 0.85, rateFast: 1.08, popsPerS: 1.4 },
       pops: ['click-glossy-1', 'click-glossy-2', 'click-glossy-3'],
+      fold: ['fold-clear-1', 'fold-clear-2'],
+      stir: 'stir-clear',
     },
   },
   crunchy: {
@@ -102,8 +110,10 @@ export const SLIME: Record<SlimeTexture, SlimeParams> = {
       press: ['crunch-1', 'crunch-2', 'crunch-3'],
       release: [],
       drag: 'drag-crunchy',
-      voice: { gain: 0.5, rateSlow: 0.9, rateFast: 1.1, popsPerS: 0.8 },
+      voice: { gain: 0.5, rateSlow: 0.9, rateFast: 1.1, popsPerS: 1.2 },
       pops: ['crunch-1', 'crunch-2', 'crunch-3'],
+      fold: ['fold-crunchy'],
+      stir: 'stir-crunchy',
     },
   },
 }

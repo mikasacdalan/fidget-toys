@@ -309,24 +309,6 @@ def knob_click():
     return finish(lowpass(mix(length, *parts), 5000))
 
 
-def charm_clatter(seed):
-    """A few small resin charms dropping into a clear plastic cup: a quick, soft scatter of
-    hollow ticks that bunch up and settle."""
-    rng = random.Random(seed)
-    length = 0.5
-    parts, t = [], 0.0
-    for k in range(rng.randint(7, 10)):
-        t += rng.expovariate(1 / 0.03) * (1.6 if k > 4 else 1)
-        if t > length - 0.06:
-            break
-        f = math.exp(rng.uniform(math.log(1800), math.log(4200)))
-        level = rng.uniform(0.35, 1.0) * math.exp(-t / 0.22)
-        parts.append((t, level, tick(rng, f, rng.uniform(0.003, 0.008))))
-    cup = swept_tone(0.2, 900, 760, 0.05, 0.002, 0.05)
-    parts.append((0.0, 0.18, cup))
-    return finish(lowpass(mix(length, *parts), 6500))
-
-
 def glitter_shake():
     """A glitter tube shaken over the slime: two soft, fine, sandy shakes with a sparkly top."""
     rng = random.Random(53)
@@ -347,8 +329,6 @@ def glitter_shake():
 SOUNDS = {
     'flip': flip,
     'knob-click': knob_click,
-    'charm-clatter-1': lambda: charm_clatter(61),
-    'charm-clatter-2': lambda: charm_clatter(67),
     'glitter-shake': glitter_shake,
 }
 
