@@ -1,17 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <radialGradient id="dome" cx="40%" cy="34%" r="70%">
-      <stop offset="0" stop-color="#f2cfd8"/>
-      <stop offset="0.55" stop-color="#dca3b3"/>
-      <stop offset="1" stop-color="#c07f93"/>
-    </radialGradient>
-    <radialGradient id="shade" cx="50%" cy="50%" r="50%">
-      <stop offset="0.6" stop-color="#3b3a36" stop-opacity="0.18"/>
-      <stop offset="1" stop-color="#3b3a36" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
   <rect width="64" height="64" rx="16" fill="#f3efe8"/>
-  <ellipse cx="32" cy="45" rx="21" ry="6" fill="url(#shade)"/>
-  <circle cx="32" cy="31" r="19" fill="url(#dome)"/>
-  <ellipse cx="25" cy="23" rx="6.5" ry="4.2" fill="#fff" fill-opacity="0.75" transform="rotate(-28 25 23)"/>
+  <g transform="translate(32 36) rotate(0)">
+    <g fill="#2f2e2b" stroke="#2f2e2b" stroke-width="13" stroke-linecap="round">
+      <line x1="0" y1="0" x2="0" y2="-15.5"/>
+      <line x1="0" y1="0" x2="13.4" y2="7.75"/>
+      <line x1="0" y1="0" x2="-13.4" y2="7.75"/>
+    </g>
+    <g fill="#2f2e2b">
+      <circle cx="0" cy="-15.5" r="11.5"/>
+      <circle cx="13.4" cy="7.75" r="11.5"/>
+      <circle cx="-13.4" cy="7.75" r="11.5"/>
+      <circle r="10"/>
+    </g>
+    <g fill="#d9d4cb">
+      <circle cx="0" cy="-15.5" r="5.5"/>
+      <circle cx="13.4" cy="7.75" r="5.5"/>
+      <circle cx="-13.4" cy="7.75" r="5.5"/>
+    </g>
+    <circle r="5" fill="#f3efe8"/>
+  </g>
 </svg>
