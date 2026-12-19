@@ -5,6 +5,7 @@ Standard library only, and seeded, so each run writes the same files.
 Run from the repo root:  python3 scripts/make-sounds.py
 """
 import math
+import sys
 import random
 import struct
 import wave
@@ -323,6 +324,31 @@ def glitter_shake():
     return finish(lowpass(mix(length, *parts), 11000))
 
 
+def bell(f, sec, decay, gain=1.0):
+    """A soft bell: a sine with a few quiet inharmonic partials that die away faster than it."""
+    n = samples(sec)
+    out = [0.0] * n
+    for ratio, g, d in ((1.0, 1.0, 1.0), (2.0, 0.22, 0.55), (2.76, 0.12, 0.35), (5.4, 0.04, 0.18)):
+        e = env(n, 0.003, decay * d)
+        w = TAU * f * ratio / SR
+        for i in range(n):
+            out[i] += math.sin(w * i) * e[i] * g * gain
+    return out
+
+
+def chime_glint():
+    """A small glassy glint: two soft, high bell notes a fifth apart, the second just after,
+    like charms settling against a clear cup. Quiet and short."""
+    length = 0.7
+    return finish(lowpass(mix(length, (0.0, 0.7, bell(1568, 0.7, 0.22)), (0.07, 0.5, bell(2349, 0.6, 0.18))), 9000))
+
+
+def chime_ready():
+    """A gentle 'ready': a soft sine-bell rising a fourth (E5 to A5), long, calm decay."""
+    length = 1.1
+    return finish(lowpass(mix(length, (0.0, 0.6, bell(659, 1.0, 0.45)), (0.12, 0.75, bell(880, 0.95, 0.5))), 6000))
+
+
 # Only 'flip' and the DIY slime sounds are synthesised now. Every other sound is a recording cut by
 # scripts/cut-recordings.py (sources in public/sounds/ATTRIBUTION.md). The synth
 # functions above stay as fallbacks: add a name back here to regenerate it.
@@ -330,8 +356,13 @@ SOUNDS = {
     'flip': flip,
     'knob-click': knob_click,
     'glitter-shake': glitter_shake,
+    'chime-glint': chime_glint,
+    'chime-ready': chime_ready,
 }
 
 if __name__ == '__main__':
+    only = set(sys.argv[1:])
     for name, make in SOUNDS.items():
+        if only and name not in only:
+            continue
         write(name, make())

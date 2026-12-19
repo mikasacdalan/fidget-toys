@@ -12,6 +12,8 @@ import { useLive } from '../../state/live'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { CHARM_GEOMETRY, CHARM_MATERIAL, CHARM_SIZE, charmTone, NO_RAYCAST, starShape } from './charms'
 import { heapTone } from '../../lib/charmShapes'
+import { beatProgress } from '../../lib/stepBeat'
+import { Sparkles } from './Sparkles'
 
 /*
   Step 1: a short shelf of gumball-style charm dispensers on the rug, one charm type each. The
@@ -185,6 +187,7 @@ function Dispenser({ kind, index, inCup, spot, hold }: { kind: CharmKind; index:
   const reduced = useReducedMotion()
   const send = useBuild((s) => s.send)
   const knob = useRef<THREE.Mesh>(null)
+  const cupBounce = useRef<THREE.Group>(null)
   const turn = useRef({ from: 0, to: 0, t: 1 })
   const globeMesh = useRef<THREE.InstancedMesh>(null)
   const cupMesh = useRef<THREE.InstancedMesh>(null)
@@ -298,6 +301,28 @@ function Dispenser({ kind, index, inCup, spot, hold }: { kind: CharmKind; index:
     })
     if (globeMesh.current) writeInstances(globeMesh.current, kind, s.globe.bodies, s.globePoses, heapTone)
     if (cupMesh.current) writeInstances(cupMesh.current, kind, s.cup.bodies, s.cupPoses, cupTone)
+    // The charms step's finish: each cup gives a small, springy bounce, then the charms in it lift
+    // out in a soft arc up and away, as if collected (the next step takes them on).
+    const beat = useBuild.getState().beat
+    const cb = cupBounce.current
+    if (cb) {
+      if (beat?.from === 'charms' && !reduced) {
+        const p = beatProgress(beat, Date.now())
+        const b = Math.sin(Math.min(1, p / 0.45) * Math.PI * 2) * (1 - Math.min(1, p / 0.45)) * 0.07
+        cb.scale.set(1 + b * 0.5, 1 - b, 1 + b * 0.5)
+        const lift = Math.max(0, (p - 0.4) / 0.6)
+        const e = lift * lift * (3 - 2 * lift)
+        cb.children[1]?.position.set(e * 0.25, e * 0.75, -e * 0.25)
+        cb.children[1]?.scale.setScalar(1 - e * 0.55)
+        state.invalidate()
+      } else {
+        // Moved on (the scene easing out): the charms stay gathered up; back on this step, in the cup.
+        const gone = useBuild.getState().build.step !== 'charms' && !reduced
+        cb.scale.set(1, 1, 1)
+        cb.children[1]?.position.set(gone ? 0.25 : 0, gone ? 0.75 : 0, gone ? -0.25 : 0)
+        cb.children[1]?.scale.setScalar(gone ? 0.45 : 1)
+      }
+    }
     if (moving) state.invalidate()
   })
 
@@ -317,8 +342,15 @@ function Dispenser({ kind, index, inCup, spot, hold }: { kind: CharmKind; index:
       <mesh position={[0, CHUTE_Y, CHUTE_Z + 0.012]} material={MOUTH_MATERIAL} raycast={NO_RAYCAST}>
         <planeGeometry args={[0.13, 0.045]} />
       </mesh>
-      <mesh geometry={CUP_GEOMETRY} material={CUP_MATERIAL} position={[0, 0, CUP_Z]} raycast={NO_RAYCAST} renderOrder={2} />
-      <instancedMesh ref={cupMesh} args={[CHARM_GEOMETRY[kind], CHARM_MATERIAL[kind], MAX_CHARMS]} raycast={NO_RAYCAST} frustumCulled={false} />
+      {/* The cup and the charms in it, bouncing about the cup's foot during the step's finish. */}
+      <group position={[0, 0, CUP_Z]}>
+        <group ref={cupBounce}>
+          <mesh geometry={CUP_GEOMETRY} material={CUP_MATERIAL} raycast={NO_RAYCAST} renderOrder={2} />
+          <group>
+            <instancedMesh ref={cupMesh} args={[CHARM_GEOMETRY[kind], CHARM_MATERIAL[kind], MAX_CHARMS]} raycast={NO_RAYCAST} frustumCulled={false} position={[0, 0, -CUP_Z]} />
+          </group>
+        </group>
+      </group>
     </group>
   )
 }
@@ -416,6 +448,8 @@ export function Dispensers() {
   const layout = shelfLayout(size.width / size.height)
   const counts = useMemo(() => CHARM_KINDS.map((k) => cup.filter((c) => c === k).length), [cup])
   const hold = useDispenseHold()
+  // Glints over the cups for the step's finish.
+  const glintSpots = useMemo(() => layout.spots.map(([x, z]) => [x, TRAY_TOP + CUP_H * 0.35, z + CUP_Z] as [number, number, number]), [layout])
   // A little bigger than life, so the shelf fills the view like the other toys.
   return (
     <group scale={layout.scale}>
@@ -423,6 +457,7 @@ export function Dispensers() {
       {CHARM_KINDS.map((kind, i) => (
         <Dispenser key={kind} kind={kind} index={i} spot={layout.spots[i]} inCup={counts[i]} hold={hold} />
       ))}
+      <Sparkles step="charms" spots={glintSpots} spread={CUP_TOP_R * 0.9} height={CUP_H * 0.9} count={20} />
     </group>
   )
 }

@@ -32,5 +32,6 @@ All slime sounds are brought to the same loudness (about -21 dB RMS for one-shot
 loops, with a soft limiter so sharp clicks are not left quieter), and the boosted or noisy
 sources are cleaned with ffmpeg's `afftdn` denoiser.
 
-`flip.wav` and two DIY slime sounds (`knob-click.wav`, `glitter-shake.wav`) are synthesised by
-`scripts/make-sounds.py` (standard library only, seeded). No samples are used.
+`flip.wav` and four DIY slime sounds (`knob-click.wav`, `glitter-shake.wav`, and the step-finish
+chimes `chime-glint.wav` and `chime-ready.wav`, soft sine bells with a few quiet partials) are
+synthesised by `scripts/make-sounds.py` (standard library only, seeded). No samples are used.

@@ -20,6 +20,7 @@ import {
 import { foldToppings, Toppings, useToppingPointer } from './Toppings'
 import { foldJelly } from '../../lib/slimeFold'
 import { FoamBeads } from './FoamBeads'
+import { Sparkles } from './Sparkles'
 import { createJellyGeometry, createTubFloorGeometry, createTubGeometry, intersectJellyRest, JELLY_R, jellyRestAt, TUB_FLOOR, TUB_H } from './tubGeometry'
 
 const POKE_MS = 180
@@ -60,6 +61,8 @@ const RELAX_DECAY = 0.03
 /** Low quality: clear jelly becomes an opaque-ish, deeper aqua. */
 const LOW_QUALITY_TINT = new THREE.Color('#6cc8d8')
 const UP = new THREE.Vector3(0, 1, 0)
+/** Where the toppings step's finish twinkles: just over the slime. */
+const TUB_GLINTS: [number, number, number][] = [[0, TUB_H - 0.06, 0]]
 
 const _inv = new THREE.Matrix4()
 const _ray = new THREE.Ray()
@@ -472,6 +475,7 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
       ))}
       {texture === 'crunchy' && <FoamBeads field={field} fieldVersion={fieldVersion} radius={JELLY_R - 0.06} />}
       <Toppings field={field} fieldVersion={fieldVersion} />
+      <Sparkles step="toppings" spots={TUB_GLINTS} spread={JELLY_R * 0.75} height={0.18} count={22} size={0.045} />
       <mesh geometry={floorGeometry} material={floorMaterial} raycast={() => null} />
       <mesh geometry={tubGeometry} material={tubMaterial} raycast={() => null} />
     </group>

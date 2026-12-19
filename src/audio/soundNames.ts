@@ -22,6 +22,8 @@ export const SOUND_NAMES = [
   'poke',
   'knob-click',
   'glitter-shake',
+  'chime-glint',
+  'chime-ready',
   'drag-clear',
   'drag-butter',
   'drag-crunchy',

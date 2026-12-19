@@ -12,6 +12,11 @@ import { useBuild } from '../../state/build'
 import { useLive } from '../../state/live'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { NO_RAYCAST } from './charms'
+import { beatProgress } from '../../lib/stepBeat'
+import { Sparkles } from './Sparkles'
+
+/** Where the finish's glints twinkle: over the mound of slime. */
+const MOUND_GLINTS: [number, number, number][] = [[0, 0.32, 0]]
 
 /*
   Step 2: a steel mixing bowl on the rug. Choosing a base plops it softly into the bowl, and a
@@ -85,6 +90,7 @@ export function MixBowl() {
   const reduced = useReducedMotion()
   const mound = useRef<THREE.Mesh>(null)
   const spatula = useRef<THREE.Group>(null)
+  const bowl = useRef<THREE.Group>(null)
   const mix = useRef({ t: 1, grow: material ? 1 : 0 })
   const color = useRef({ t: 1, from: new THREE.Color(), to: new THREE.Color() })
 
@@ -223,11 +229,38 @@ export function MixBowl() {
       sp.position.set(REST_POS[0] * (1 - ease) + Math.cos(a) * r * ease, REST_POS[1] - 0.2 * ease, REST_POS[2] * (1 - ease) - Math.sin(a) * r * ease)
       sp.rotation.set(0, a * ease + REST_ROT[1] * (1 - ease), REST_ROT[2] - 0.15 * ease)
     }
+    // The material step's finish: the spatula gives one last slow fold and lifts out, a glossy
+    // highlight sweeps over the slime, and the bowl tips a little, as if about to pour.
+    const beat = useBuild.getState().beat
+    const root = bowl.current
+    if (beat?.from === 'material' && !reduced) {
+      const p = beatProgress(beat, Date.now())
+      const fold = Math.sin(Math.min(1, p / 0.5) * Math.PI)
+      const lift = Math.max(0, (p - 0.35) / 0.65)
+      const up = lift * lift * (3 - 2 * lift)
+      if (spatula.current) {
+        const sp = spatula.current
+        sp.position.set(REST_POS[0] - 0.35 * fold, REST_POS[1] - 0.12 * fold + 0.9 * up, REST_POS[2] + 0.1 * fold)
+        sp.rotation.set(0, REST_ROT[1] + 0.5 * fold, REST_ROT[2] - 0.3 * fold + 0.4 * up)
+      }
+      if (mound.current) mound.current.scale.y *= 1 - 0.08 * fold
+      slimeMaterial.envMapIntensity = 1 + 1.6 * Math.sin(Math.PI * p)
+      slimeMaterial.clearcoatRoughness = 0.05
+      if (root) root.rotation.z = -0.22 * up
+      state.invalidate()
+    } else {
+      if (root && root.rotation.z !== 0) {
+        // Moved on: stays tipped while the scene eases out; back on this step, upright.
+        root.rotation.z = useBuild.getState().build.step === 'material' || reduced ? 0 : -0.22
+      }
+      if (slimeMaterial.envMapIntensity !== 1) slimeMaterial.envMapIntensity = 1
+      if (material) slimeMaterial.clearcoatRoughness = SLIME[material].clearcoatRoughness
+    }
     if (moving) state.invalidate()
   })
 
   return (
-    <group onPointerDown={onDown} scale={1.15}>
+    <group ref={bowl} onPointerDown={onDown} scale={1.15}>
       <mesh geometry={BOWL_GEOMETRY} material={STEEL} castShadow />
       <mesh ref={mound} geometry={MOUND_GEOMETRY} material={slimeMaterial} raycast={NO_RAYCAST} visible={!!material}>
         <instancedMesh ref={beads} args={[BEAD_GEOMETRY, BEAD_MATERIAL, MOUND_BEADS.length]} raycast={NO_RAYCAST} visible={material === 'crunchy'} />
@@ -239,6 +272,7 @@ export function MixBowl() {
           <cylinderGeometry args={[0.035, 0.04, 1.0, 12]} />
         </mesh>
       </group>
+      <Sparkles step="material" spots={MOUND_GLINTS} spread={0.7} height={0.25} count={12} size={0.04} />
     </group>
   )
 }
