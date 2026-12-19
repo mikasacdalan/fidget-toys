@@ -16,11 +16,13 @@ Status: planned. Nothing built yet.
 
 - **Style:** realistic but calm. Real-looking materials, rounded forms and soft studio lighting with gentle reflections. Detail comes from the materials, not from busy decoration. (Reference: a realistic WebGL candy with see-through cellophane.)
 - **Materials:**
-  - Charms: small, low-poly resin candy shapes with a soft clear coat, in muted butter, dusty rose, apricot and pearl. Glitter is fine, half-metallic flakes in champagne, silver and faint rose; the drizzle a muted strawberry syrup.
+  - Charms: small, low-poly resin candy shapes with a soft clear coat, in muted butter, dusty rose, apricot and pearl. Glitter is fine, half-metallic flakes in champagne, silver and faint rose; the drizzle a muted strawberry syrup, one smooth glossy stream.
   - Slime: built step by step (see Toys), then fills a clear, round, shallow plastic tub (thin, faintly frosted walls with a rolled rim) with a gently domed top.
+  - Three bases, clearly different: butter, clear and crunchy.
+  - Butter slime: thick, opaque warm cream, matte with a soft velvety sheen, in the same tub.
   - Clear slime: clear aqua "ramune" jelly, see-through with soft refraction, a glassy wet top and a few tiny suspended air bubbles. Thick parts read bluer.
-  - Butter slime: opaque warm cream, soft and matte, in the same tub.
-  - Cloud slime: pale pink, with clearly visible foam-bead bumps, in the same tub.
+  - Crunchy slime: pale pink, packed with tiny foam beads that show as a bumpy beaded top. The beads ride the surface, so a press dimples them and a drag parts them.
+  - The charm dispensers: warm, muted clay bodies with cream star knobs on an oat tray, clearly apart from the white rug.
   - Pop-it: dusty pink soft-touch silicone with a faint sheen and soft, realistic shadows.
   - Spinner: one soft, rounded tri-lobe body in near-black soft-touch rubber (matte, with a faint sheen on the rounded edges). Each lobe has a flat disc face inside a thin groove ring, and the centre cap is a raised two-tier rubber button. No chrome, no gloss.
 - **Palette:** muted, with one soft accent per toy, such as sage, clay, oat or dusty blue.
@@ -45,12 +47,12 @@ Status: planned. Nothing built yet.
 
 ### Slime
 
-Build your own slime, then play with it. Four short steps, shown as a quiet step list above the dock ("1 charms · 2 material · 3 toppings · 4 play", the current step in full ink), with the step's own small controls under it. Enter moves on to the next step once the step allows it. Each step has its own one-line hint, which fades once that step has been used.
+Build your own slime, then play with it. Four short steps. The footer stays minimal: four small dots (the current one in full ink) with only the current step's name beside them, and the step's few one-word controls under that. Enter moves on to the next step once the step allows it. Each step has a short hint ("turn a knob", "pick a base", "tap or hold to add", "press and pull") that fades once the step has been used. The 3D scene is framed in the band the header and footer leave free, so text never sits over the tub, bowl or dispensers.
 
-1. **Charms.** A low tray on the rug holds four gumball-style dispensers: a clear glass globe of charms on a soft white base, a white star-shaped knob on the front, a small chute and a little clear cup in front. One charm type each, in muted resin colours: stars, hearts, fruit slices, pearls. Tap a dispenser: the knob turns a notch with a soft ratchet click, and three charms drop from the chute into its cup with a gentle clatter. The globe's heap sinks a little. Collect from one or more; the cup holds twelve at most. The footer reads what is collected ("3 stars · 6 pearls"), with a quiet "next". Space turns the knobs in turn. On a tall, narrow screen the tray holds two rows of two.
-2. **Material.** A soft steel mixing bowl. Three round swatches choose the base: clear, butter or cloud. The base drops into the bowl and a sage silicone spatula gives it a short stir, with the base's squish sound. Tap the bowl to stir again; space picks the next base. "next" once a base is chosen.
-3. **Toppings.** The base in the clear tub. Three quiet tools: "glitter", "drizzle" and "charms N" (how many are left in the cup), then "done". A tap on the slime adds the current topping where it lands: a glitter tube tips over it and shakes out a soft cloud of fine champagne, silver and rose flakes; a muted strawberry syrup drizzles a loose zigzag through it; or the next charm falls in from above and settles, partly sunk. Charms start as the tool when there are any, and the glitter takes over once they are all on. At most 14 shakes and 2 drizzles. "done" places any charms still in the cup by themselves, spread over the top.
-4. **Play.** The jelly below, in the chosen base, with every topping riding its surface: charms, flakes and drizzle follow the dents and folds and tilt with the slope. "start over" goes back to step 1 with empty cups.
+1. **Charms.** A low oat tray on the rug holds four gumball-style dispensers: a clear glass globe on a clay base, a cream star knob on the front, a small chute with a dark mouth under the knob and a clear cup in front. One charm type each, in muted resin colours: stars, hearts, fruit slices, pearls. The charms lie in a heap packed at the bottom of each globe. Tap a dispenser: the knob turns a notch with a soft ratchet click, the two lowest charms leave the heap through the bottom (the rest visibly sink into the gap), and they drop out of the chute one after another into the cup, falling under gravity, bouncing a little and settling on each other (a small hand-rolled solver, `src/lib/charmFall.ts`). The cups hold 12 in all; the footer shows a tiny count ("9/12") beside "next". When they are full the build moves on to the material by itself, once the last charms have settled and a short beat after (about 0.6 s). "next" moves on early with fewer. Space turns the knobs in turn. On a tall, narrow screen the tray holds two rows of two.
+2. **Material.** A soft steel mixing bowl. Three round swatches choose the base: butter, clear or crunchy. The chosen base's name floats quietly above the bowl with a few words under it ("butter, soft and spreadable"). The base drops into the bowl with one soft plop and a sage silicone spatula gives it a slow stir, heard as one quiet smear under the sweep (never piled up). Tap the bowl to stir again; space picks the next base. "next" once a base is chosen.
+3. **Toppings.** The base in the clear tub. Three quiet tools, "glitter", "drizzle" and "charms", then "done". A tap on the slime adds glitter (a tube tips over it and shakes out a soft cloud of champagne, silver and rose flakes) or the next charm from the cup (it falls in and settles, partly sunk). The drizzle is poured: while the pointer is held down on the slime, a continuous stream of muted strawberry syrup comes out and follows it, laid along the way it moves and coiling where it rests, so the longer the hold the more syrup; lifting ends the stream. Each stream is one smooth, glossy, slightly flat tube along its path (Catmull-Rom smoothed), lying on the surface. At most 4 streams and 7 units of syrup in all, and 14 shakes of glitter. Charms start as the tool when there are any, and the glitter takes over once they are all on. "done" places any charms still in the cup by themselves, spread over the top.
+4. **Play.** The jelly below, in the chosen base, with every topping riding its surface: charms, flakes, beads and drizzle follow the dents and folds and tilt with the slope. "again" goes back to step 1 with empty cups.
 
 The last finished slime is saved, and the next visit opens on it, on the play step.
 
@@ -58,15 +60,16 @@ The bases:
 
 | Texture | Feel | Sound |
 |---|---|---|
-| Clear (glossy jelly) | Soft jelly: fingers sink in deep and it holds the shape | Wet smack and suction, with sticky air-bubble clicks while kneading |
-| Butter | Spreads smoothly into wide, soft folds | Gentle, airy press and a faint tacky release, no clicks |
-| Cloud (pink, foam beads) | Firmer and shallower, crackles under pressure | Crisp foam-bead crackle, continuous while dragging |
+| Butter | Spreads smoothly into wide, soft folds | Gentle, airy press, a soft smeared drag and a faint tacky release, no pops |
+| Clear (glossy jelly) | Soft jelly: fingers sink in deep and it holds the shape | Wet press, a continuous wet glossy drag, now and then a soft air-bubble click |
+| Crunchy (pink, foam beads) | Firmer and shallower, crackles under pressure | Crisp foam-bead crunch on a press, a continuous crackle while dragging |
 
 Play interactions:
-- Press and hold: a fingertip sinks in (no hands are drawn), deeper the longer it is held. The slime it pushes aside piles up in soft raised folds round it. Each pointer is one finger, up to two with multi-touch.
-- Drag: the finger carves a furrow, pushing folds up beside and ahead of it, with drag sounds that come faster the faster it moves.
+- Press and hold: a fingertip sinks in (no hands are drawn), deeper the longer it is held, as a soft rounded dent. The slime it pushes aside piles up in a smooth raised lip round it. Each pointer is one finger, up to two with multi-touch.
+- Drag: the finger carves a smooth, rounded trough, pushing folds up beside and ahead of it. Never a cliff or terrace: trough walls slump to a gentle slope, and the drawn surface is a soft blur of the simulated one (toppings ride the drawn one).
+- Drag sound: one continuous loop of wet handling recorded from the reference videos (each base its own), held while dragging: louder and slightly faster the faster the finger moves, easing out when it stops. Air-bubble clicks (clear) or bead crackles (crunchy) ride on it at a low rate. A gentle release sound on lift.
 - Quick tap: a soft, sticky poke. The keyboard poke dents the middle.
-- The slime keeps whatever shape it is pushed into. A few seconds after the last touch it very slowly smooths back flat over about half a minute (not with reduced motion).
+- The slime keeps whatever shape it is pushed into. A moment after the last touch it slowly smooths back flat over about 20 seconds (not with reduced motion).
 
 Each base changes how deep and how fast a finger sinks, how the folds spread, and its sound.
 
@@ -87,7 +90,7 @@ Each base changes how deep and how fast a finger sinks, how the folds spread, an
 - Sound is a core feature, not polish.
 - Muted by default, with one clear "sound on" control.
 - Toy sounds only. No music in v1.
-- Synthesised in code (`scripts/make-sounds.py`), so there are no third-party samples. Each play varies pitch and volume slightly so nothing sounds repetitive.
+- Most toy sounds are short cuts and seamless loops from reference videos (`scripts/cut-recordings.py`, sources in `public/sounds/ATTRIBUTION.md`); a few small ones are synthesised (`scripts/make-sounds.py`). Each one-shot varies pitch and volume slightly so nothing sounds repetitive. Continuous sounds (the spinner's whirr, the slime's drag) are held loops whose volume and rate follow the motion.
 - Haptics: none in v1. iOS Safari doesn't support web vibration.
 
 ## First use
@@ -100,7 +103,7 @@ Each base changes how deep and how fast a finger sinks, how the folds spread, an
 Stored in localStorage:
 - The last toy used.
 - Sound on or off.
-- The last finished slime (its base, charms, glitter and drizzle).
+- The last finished slime (its base, charms, glitter and drizzle streams). Older saves still load: "glossy" reads as clear, and an old drizzle spot comes back as its zigzag stream.
 
 The pop-it starts fresh every visit. A fresh sheet is part of the fun.
 
@@ -127,7 +130,7 @@ The pop-it starts fresh every visit. A fresh sheet is part of the fun.
 ## Scope
 
 **v1**
-- Three toys: build-your-own slime (charms, three bases, toppings), pop-it, spinner
+- Three toys: build-your-own slime (charms, three bases: butter, clear, crunchy, toppings), pop-it, spinner
 - Sound
 - Dock
 - First-use hints

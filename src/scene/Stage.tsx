@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei'
-import { cameraDistance } from '../lib/camera'
+import { framing } from '../lib/camera'
 import { pickDpr } from '../lib/quality'
 import { createFrameStats, recordFrame } from '../lib/frameWatch'
 import type { Floor, Toy } from '../lib/toys'
@@ -15,17 +15,23 @@ const FIT_W = 5.0
 const FIT_H = 5.0
 const LOOK_AT = new THREE.Vector3(0, 0.3, 0)
 
-function CameraRig() {
+/** Pixels the UI takes at the top (wordmark, sound) and bottom (hint, controls, dock), per toy. */
+const UI_TOP = 56
+const UI_BOTTOM: Record<Toy, number> = { slime: 172, popit: 128, spinner: 112 }
+
+/** Places the camera so the toy fits, centred in the band the UI leaves free, never under the text. */
+function CameraRig({ toy }: { toy: Toy }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const size = useThree((s) => s.size)
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {
-    const d = cameraDistance(camera.fov, size.width / size.height, FIT_W, FIT_H)
+    const { distance: d, offsetY } = framing(camera.fov, size.width, size.height, UI_TOP, UI_BOTTOM[toy], FIT_W, FIT_H)
     camera.position.set(0, LOOK_AT.y + Math.sin(ELEVATION) * d, Math.cos(ELEVATION) * d)
     camera.lookAt(LOOK_AT)
+    camera.setViewOffset(size.width, size.height, 0, offsetY, size.width, size.height)
     camera.updateProjectionMatrix()
     invalidate()
-  }, [camera, size, invalidate])
+  }, [camera, size, toy, invalidate])
   return null
 }
 
@@ -68,7 +74,7 @@ export function Stage({ toy, floor, children }: { toy: Toy; floor: Floor; childr
           setLowQuality(true)
         }}
       />
-      <CameraRig />
+      <CameraRig toy={toy} />
       {/* The rug, baked once into the scene background (see-through materials sample it). */}
       <Backdrop toy={toy} floor={floor} />
       <ambientLight intensity={0.3} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cameraDistance } from './camera'
+import { cameraDistance, framing } from './camera'
 
 describe('cameraDistance', () => {
   it('fits by height on a wide screen', () => {
@@ -24,5 +24,16 @@ describe('cameraDistance with bad aspect', () => {
       expect(d).toBe(expected)
       expect(Number.isFinite(d)).toBe(true)
     }
+  })
+})
+
+describe('framing above the footer', () => {
+  it('backs off to fit the free band and shifts the toy up by half the extra footer', () => {
+    const plain = cameraDistance(35, 375 / 812, 5, 5)
+    const f = framing(35, 375, 812, 56, 170, 5, 5)
+    expect(f.distance).toBeGreaterThanOrEqual(plain)
+    // Free band is 56..642: its centre is 57 px above the screen's.
+    expect(f.offsetY).toBeCloseTo((170 - 56) / 2, 6)
+    expect(framing(35, 1000, 800, 0, 0, 5, 5)).toEqual({ distance: cameraDistance(35, 1000 / 800, 5, 5), offsetY: 0 })
   })
 })

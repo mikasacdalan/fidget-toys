@@ -1,17 +1,25 @@
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
-import { surfaceAt, type JellyField } from '../../lib/jellyField'
+import { shownAt, type JellyField } from '../../lib/jellyField'
 import {
-  BLOBS_PER_DRIZZLE,
+  canDrizzle,
   charmsLeft,
-  drizzleBlobs,
+  drizzleLeft,
   FLAKES_PER_SPRINKLE,
   glitterFlakes,
+  MAX_DRIZZLE_LEN,
   MAX_DRIZZLES,
   MAX_SPRINKLES,
+  pathLength,
+  pourStep,
+  resamplePath,
   rideOn,
+  startPour,
+  type DrizzlePath,
+  type Pour,
 } from '../../lib/diySlime'
+import { tubeIndices, TUBE_SIDES, writeTube } from '../../lib/syrupTube'
 import { SLIME } from '../../lib/slimeTextures'
 import { play, playAny } from '../../audio/sounds'
 import { useBuild } from '../../state/build'
@@ -29,7 +37,11 @@ const CHARM_SCALE = 1.35
 const CHARM_SINK = 0.012
 const FALL_S = 0.42
 const FALL_FROM = 1.3
-const DRIZZLE_S = 0.55
+/** The drawn stream is sampled this finely along its path, and is this wide and tall (half-sizes). */
+const TUBE_STEP = 0.022
+const TUBE_W = 0.05
+const TUBE_H = 0.027
+const TUBE_SAMPLES = Math.ceil(MAX_DRIZZLE_LEN / TUBE_STEP) + 8
 const SHAKE_S = 0.6
 const SPRINKLE_DELAY_MS = 160
 
@@ -44,8 +56,9 @@ const FLAKE_GEOMETRY = new THREE.CircleGeometry(1, 6).rotateX(-Math.PI / 2)
 // Half metallic with a faint glow of its own: fully metallic flakes mirror the dark of the studio
 // and read as grey specks on the pale bases.
 const FLAKE_MATERIAL = new THREE.MeshStandardMaterial({ metalness: 0.5, roughness: 0.2, envMapIntensity: 1.8, emissive: '#4a453c', side: THREE.DoubleSide, transparent: true })
-const BLOB_GEOMETRY = new THREE.SphereGeometry(1, 12, 8)
-const BLOB_MATERIAL = new THREE.MeshPhysicalMaterial({ color: '#c78a90', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true })
+// Muted strawberry syrup: soft and glossy, a touch see-through at its thin edges.
+const SYRUP_MATERIAL = new THREE.MeshPhysicalMaterial({ color: '#c4848c', roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.05, sheen: 0.3, sheenColor: new THREE.Color('#f1c9cd'), transparent: true })
+const TUBE_INDEX = tubeIndices(TUBE_SAMPLES)
 const TUBE_GLASS = new THREE.MeshPhysicalMaterial({ color: '#f3f9f9', roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.3, depthWrite: false })
 const TUBE_FILL = new THREE.MeshStandardMaterial({ color: '#d9c79f', metalness: 0.7, roughness: 0.35, transparent: true })
 const TUBE_CAP = new THREE.MeshStandardMaterial({ color: '#f1eee8', roughness: 0.5, transparent: true })
@@ -53,34 +66,68 @@ const TUBE_CAP = new THREE.MeshStandardMaterial({ color: '#f1eee8', roughness: 0
 /** Short-lived animation state shared by the tap handler and the renderer. */
 const fx = {
   charmBorn: new Map<number, number>(),
-  drizzleBorn: new Map<number, number>(),
   shake: null as null | { x: number; z: number; born: number },
+  /** The stream being poured while the pointer is held, and where the pointer is. */
+  pour: null as null | Pour,
+  pourAt: [0, 0] as [number, number],
 }
 const nowS = () => performance.now() / 1000
 
-/** What a tap on the slime does during the toppings step, for the current tool. */
-export function useToppingTap() {
+/** Syrup still to pour: the allowance less what is on and what is being poured. */
+const syrupLeft = () => drizzleLeft(useBuild.getState().build) - (fx.pour ? pathLength(fx.pour.pts) : 0)
+
+/**
+ * What the pointer does on the slime during the toppings step, for the current tool. A press adds
+ * glitter or a charm where it lands; with the drizzle, holding pours a stream that follows the
+ * pointer until it lifts (down returns true: the caller then sends moves and the lift here).
+ */
+export function useToppingPointer() {
   const invalidate = useThree((s) => s.invalidate)
   const reduced = useReducedMotion()
+  const tap = useToppingTap(invalidate, reduced)
+  return {
+    down: (x: number, z: number): boolean => {
+      const { build, tool } = useBuild.getState()
+      if (tool !== 'drizzle') {
+        tap(x, z)
+        return false
+      }
+      if (!canDrizzle(build) || fx.pour) return false
+      fx.pour = startPour(x, z)
+      fx.pourAt = [x, z]
+      play('base-plop', 0.25)
+      invalidate()
+      return true
+    },
+    move: (x: number, z: number) => {
+      fx.pourAt = [x, z]
+      invalidate()
+    },
+    up: () => {
+      const p = fx.pour
+      fx.pour = null
+      if (p && p.pts.length >= 4) useBuild.getState().send({ type: 'drizzle', pts: p.pts })
+      invalidate()
+    },
+  }
+}
+
+/** Glitter and charms: a tap adds one where it lands. */
+function useToppingTap(invalidate: () => void, reduced: boolean) {
   return (x: number, z: number) => {
     const { build, tool, send } = useBuild.getState()
-    const sounds = SLIME[build.material ?? 'glossy'].sounds
+    const sounds = SLIME[build.material ?? 'clear'].sounds
     if (tool === 'charms') {
       if (charmsLeft(build).length === 0) return
       fx.charmBorn.set(build.placed.length, reduced ? -Infinity : nowS())
       send({ type: 'dropCharm', x, z })
       window.setTimeout(() => playAny(sounds.press, 0.45), reduced ? 0 : FALL_S * 900)
-    } else if (tool === 'glitter') {
+    } else {
       if (build.sprinkles.length >= MAX_SPRINKLES) return
       if (!reduced) fx.shake = { x, z, born: nowS() }
       play('glitter-shake', 0.6)
       const seed = Math.floor(Math.random() * 1e9)
       window.setTimeout(() => send({ type: 'sprinkle', x, z, seed }), reduced ? 0 : SPRINKLE_DELAY_MS)
-    } else {
-      if (build.drizzles.length >= MAX_DRIZZLES) return
-      fx.drizzleBorn.set(build.drizzles.length, reduced ? -Infinity : nowS())
-      send({ type: 'drizzle', x, z, seed: Math.floor(Math.random() * 1e9) })
-      playAny(sounds.release, 0.6)
     }
     invalidate()
   }
@@ -99,13 +146,31 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
   const build = useBuild((s) => s.build)
   const invalidate = useThree((s) => s.invalidate)
   const flakes = useMemo(() => glitterFlakes(build.sprinkles), [build.sprinkles])
-  const blobs = useMemo(() => drizzleBlobs(build.drizzles), [build.drizzles])
   const flakeMesh = useRef<THREE.InstancedMesh>(null)
-  const blobMesh = useRef<THREE.InstancedMesh>(null)
+  // One preallocated tube per stream (the last one also shows the stream being poured).
+  const tubes = useMemo(
+    () =>
+      Array.from({ length: MAX_DRIZZLES }, () => {
+        const g = new THREE.BufferGeometry()
+        const pos = new THREE.BufferAttribute(new Float32Array(TUBE_SAMPLES * TUBE_SIDES * 3), 3)
+        const nor = new THREE.BufferAttribute(new Float32Array(TUBE_SAMPLES * TUBE_SIDES * 3), 3)
+        pos.setUsage(THREE.DynamicDrawUsage)
+        nor.setUsage(THREE.DynamicDrawUsage)
+        g.setAttribute('position', pos)
+        g.setAttribute('normal', nor)
+        g.setIndex(new THREE.BufferAttribute(TUBE_INDEX, 1))
+        g.setDrawRange(0, 0)
+        return g
+      }),
+    [],
+  )
+  useEffect(() => () => tubes.forEach((g) => g.dispose()), [tubes])
+  /** Each stream's smoothed path, worked out once per stream. */
+  const smoothPaths = useMemo(() => new WeakMap<DrizzlePath, number[]>(), [])
   const charmMeshes = useRef<(THREE.Mesh | null)[]>([])
   const tube = useRef<THREE.Group>(null)
   const laidOut = useRef(-1)
-  const height = useMemo(() => (x: number, z: number) => surfaceAt(field, x, z), [field])
+  const height = useMemo(() => (x: number, z: number) => shownAt(field, x, z), [field])
 
   // Flake colours only change when glitter is added.
   useEffect(() => {
@@ -126,15 +191,47 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
   useEffect(
     () => () => {
       fx.charmBorn.clear()
-      fx.drizzleBorn.clear()
       fx.shake = null
+      fx.pour = null
     },
     [],
   )
 
-  useFrame((state) => {
+  const tubePts = useMemo(() => new Float32Array(TUBE_SAMPLES * 3), [])
+  const tubeUps = useMemo(() => new Float32Array(TUBE_SAMPLES * 3), [])
+  /** Lays one stream on the surface and writes its tube. */
+  const layTube = (k: number, xz: readonly number[]) => {
+    const g = tubes[k]
+    const n = Math.min(TUBE_SAMPLES, Math.floor(xz.length / 2))
+    for (let i = 0; i < n; i++) {
+      const x = xz[i * 2]
+      const z = xz[i * 2 + 1]
+      const r = rideOn(height, x, z, 0.04)
+      // Resting on the jelly, a little sunk in, its up following the slope.
+      tubePts[i * 3] = x
+      tubePts[i * 3 + 1] = r.y + TUBE_H * 0.55
+      tubePts[i * 3 + 2] = z
+      tubeUps[i * 3] = r.nx
+      tubeUps[i * 3 + 1] = r.ny
+      tubeUps[i * 3 + 2] = r.nz
+    }
+    const count = writeTube(tubePts, tubeUps, n, TUBE_W, TUBE_H, g.attributes.position.array as Float32Array, g.attributes.normal.array as Float32Array)
+    g.setDrawRange(0, count)
+    g.attributes.position.needsUpdate = true
+    g.attributes.normal.needsUpdate = true
+    g.computeBoundingSphere()
+  }
+
+  useFrame((state, dt) => {
     const now = nowS()
     let animating = false
+
+    // Pouring: the stream keeps coming while the pointer is held, following it.
+    const pour = fx.pour
+    if (pour) {
+      pourStep(pour, fx.pourAt[0], fx.pourAt[1], Math.min(dt, 0.1), Math.max(0, syrupLeft()))
+      animating = true
+    }
 
     // The glitter tube, tipped over the slime and shaken for a moment.
     if (tube.current) {
@@ -150,7 +247,6 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
     }
 
     for (const t of fx.charmBorn.values()) if (now - t < FALL_S) animating = true
-    for (const t of fx.drizzleBorn.values()) if (now - t < DRIZZLE_S) animating = true
     if (!animating && laidOut.current === fieldVersion.current) {
       return
     }
@@ -170,20 +266,16 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
       fm.instanceMatrix.needsUpdate = true
     }
 
-    const bm = blobMesh.current
-    if (bm) {
-      blobs.forEach((b, i) => {
-        const d = Math.floor(i / BLOBS_PER_DRIZZLE)
-        const k = (i % BLOBS_PER_DRIZZLE) / BLOBS_PER_DRIZZLE
-        const born = fx.drizzleBorn.get(d) ?? -Infinity
-        const shown = THREE.MathUtils.clamp(((now - born) / DRIZZLE_S - k) * 6, 0, 1)
-        const r = rideOn(height, b.x, b.z)
-        _q.setFromUnitVectors(UP, _n.set(r.nx, r.ny, r.nz))
-        _m.compose(_p.set(b.x, r.y + b.r * 0.12, b.z), _q, _s.set(b.r * shown, b.r * 0.32 * shown + 1e-4, b.r * shown))
-        bm.setMatrixAt(i, _m)
-      })
-      bm.count = blobs.length
-      bm.instanceMatrix.needsUpdate = true
+    // Syrup streams: each a smooth tube along its path, riding the surface.
+    build.drizzles.forEach((d, k) => {
+      let xz = smoothPaths.get(d)
+      if (!xz) smoothPaths.set(d, (xz = resamplePath(d, TUBE_STEP)))
+      layTube(k, xz)
+    })
+    const live = build.drizzles.length
+    for (let k = live; k < MAX_DRIZZLES; k++) {
+      if (k === live && pour && pour.pts.length >= 4) layTube(k, resamplePath(pour.pts, TUBE_STEP))
+      else tubes[k].setDrawRange(0, 0)
     }
 
     build.placed.forEach((c, i) => {
@@ -205,7 +297,15 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
   return (
     <group>
       <instancedMesh ref={flakeMesh} args={[FLAKE_GEOMETRY, FLAKE_MATERIAL, MAX_SPRINKLES * FLAKES_PER_SPRINKLE]} raycast={NO_RAYCAST} frustumCulled={false} count={flakes.length} />
-      <instancedMesh ref={blobMesh} args={[BLOB_GEOMETRY, BLOB_MATERIAL, MAX_DRIZZLES * BLOBS_PER_DRIZZLE]} raycast={NO_RAYCAST} frustumCulled={false} count={blobs.length} />
+      {tubes.map((g, k) => (
+        <mesh
+          key={k}
+          geometry={g}
+          material={SYRUP_MATERIAL}
+          raycast={NO_RAYCAST}
+          frustumCulled={false}
+        />
+      ))}
       {build.placed.map((c, i) => (
         <mesh
           key={i}

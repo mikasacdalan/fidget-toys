@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { buildFromSaved, charmsLeft, createBuild, reduceBuild, saveOf, type Build, type BuildAction } from '../lib/diySlime'
+import { AUTO_ADVANCE_MS, buildFromSaved, charmsLeft, createBuild, cupFull, DISPENSE_SETTLE_MS, justFilled, reduceBuild, saveOf, type Build, type BuildAction } from '../lib/diySlime'
 import { useApp } from './store'
 
 export const TOOLS = ['glitter', 'drizzle', 'charms'] as const
@@ -14,6 +14,9 @@ type BuildState = {
   send: (a: BuildAction) => void
   setTool: (tool: Tool) => void
 }
+
+/** Pending move on to the material once the cups are full. */
+let autoAdvance: ReturnType<typeof setTimeout> | null = null
 
 /** The slime being built. Not saved itself; a finished one is kept in the app store. */
 export const useBuild = create<BuildState>()((set, get) => {
@@ -33,6 +36,17 @@ export const useBuild = create<BuildState>()((set, get) => {
       }
       set(patch)
       if (next.step === 'play' && prev.step !== 'play') useApp.getState().setLastSlime(saveOf(next))
+      // Full cups: once the last charms have settled, and a short beat more, on to the material.
+      if (autoAdvance !== null && (next.step !== 'charms' || !cupFull(next))) {
+        clearTimeout(autoAdvance)
+        autoAdvance = null
+      }
+      if (justFilled(prev, next)) {
+        autoAdvance = setTimeout(() => {
+          autoAdvance = null
+          if (get().build.step === 'charms') get().send({ type: 'next' })
+        }, DISPENSE_SETTLE_MS + AUTO_ADVANCE_MS)
+      }
     },
     setTool: (tool) => set({ tool }),
   }

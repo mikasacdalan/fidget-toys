@@ -1,18 +1,21 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { RoundedBox } from '@react-three/drei'
+import { Html, RoundedBox } from '@react-three/drei'
 import { MATERIALS } from '../../lib/diySlime'
 import { SLIME } from '../../lib/slimeTextures'
-import { playAny } from '../../audio/sounds'
+import { play } from '../../audio/sounds'
+import { beadLayout } from '../../lib/foamBeads'
+import { BEAD_GEOMETRY, BEAD_MATERIAL, BEAD_TONES } from './FoamBeads'
 import { useBuild } from '../../state/build'
 import { useLive } from '../../state/live'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { NO_RAYCAST } from './charms'
 
 /*
-  Step 2: a steel mixing bowl on the rug. Choosing a base scoops it into the bowl, and a silicone
-  spatula gives it a short stir. Tap the bowl to stir again.
+  Step 2: a steel mixing bowl on the rug. Choosing a base plops it softly into the bowl, and a
+  silicone spatula gives it a slow stir, heard as a quiet smear. Tap the bowl to stir again. The
+  chosen base's name floats quietly above the bowl.
 */
 
 const BOWL_R = 1.25
@@ -43,13 +46,29 @@ const BOWL_GEOMETRY = (() => {
   return new THREE.LatheGeometry(pts, 72)
 })()
 
+/** Mound profile: radius and height at t (0 at the rim of the mound, 1 at its top). */
+const moundAt = (t: number): [number, number] => [0.92 * (1 - t), 0.06 + 0.3 * Math.sqrt(1 - Math.pow(1 - t, 2)) * (0.75 + 0.25 * t)]
+
+/** Foam beads over the mound for the crunchy base: the same packing as in the tub, bent over the dome. */
+const MOUND_BEADS = (() => {
+  const m = new THREE.Matrix4()
+  const q = new THREE.Quaternion()
+  return beadLayout(0.9, 0.075, 3).map((b) => {
+    const d = Math.hypot(b.x, b.z)
+    const t = 1 - d / 0.92
+    const [, y] = moundAt(Math.max(0, t))
+    return { m: m.compose(new THREE.Vector3(b.x, y - b.r * 0.15, b.z), q, new THREE.Vector3(b.r, b.r * 0.85, b.r)).clone(), tone: b.tone }
+  })
+})()
+/** The stir sound starts as the spatula dips in. */
+const STIR_SOUND_DELAY_MS = 180
+
 /** The scoop of slime: a soft, low mound that fills the bottom of the bowl. */
 const MOUND_GEOMETRY = (() => {
   const pts: THREE.Vector2[] = []
   for (let k = 0; k <= 16; k++) {
-    const t = k / 16
-    const r = 0.92 * (1 - t)
-    pts.push(new THREE.Vector2(r, 0.06 + 0.3 * Math.sqrt(1 - Math.pow(1 - t, 2)) * (0.75 + 0.25 * t)))
+    const [r, y] = moundAt(k / 16)
+    pts.push(new THREE.Vector2(r, y))
   }
   return new THREE.LatheGeometry(pts, 56)
 })()
@@ -69,12 +88,15 @@ export function MixBowl() {
   const color = useRef({ t: 1, from: new THREE.Color(), to: new THREE.Color() })
 
   const slimeMaterial = useMemo(() => {
-    const p = SLIME[material ?? 'glossy']
+    const p = SLIME[material ?? 'clear']
     return new THREE.MeshPhysicalMaterial({
       color: p.color,
       roughness: p.roughness,
       clearcoat: p.clearcoat,
       clearcoatRoughness: p.clearcoatRoughness,
+      sheen: p.sheen,
+      sheenRoughness: 0.6,
+      sheenColor: new THREE.Color('#fff6ea'),
       // No see-through in the bowl: the steel reads better through a jelly that is just glossy.
       transmission: 0,
       transparent: false,
@@ -82,8 +104,34 @@ export function MixBowl() {
   }, [])
   useEffect(() => () => slimeMaterial.dispose(), [slimeMaterial])
 
-  const stir = () => {
-    mix.current.t = reduced ? 1 : 0
+  const beads = useRef<THREE.InstancedMesh>(null)
+  useEffect(() => {
+    const m = beads.current
+    if (!m) return
+    MOUND_BEADS.forEach((b, i) => {
+      m.setMatrixAt(i, b.m)
+      m.setColorAt(i, BEAD_TONES[Math.floor(b.tone * BEAD_TONES.length) % BEAD_TONES.length])
+    })
+    m.instanceMatrix.needsUpdate = true
+    if (m.instanceColor) m.instanceColor.needsUpdate = true
+    invalidate()
+  }, [invalidate])
+
+  const stirTimer = useRef<number | null>(null)
+  useEffect(() => () => {
+    if (stirTimer.current !== null) window.clearTimeout(stirTimer.current)
+  }, [])
+  /** A slow stir: the spatula's sweep, with one quiet smear under it (never piled up). */
+  const stir = (soundDelay = STIR_SOUND_DELAY_MS) => {
+    const m = mix.current
+    // Already stirring: let it finish rather than restarting the sound.
+    if (m.t > 0 && m.t < 0.6) return
+    m.t = reduced ? 1 : 0
+    if (stirTimer.current !== null) window.clearTimeout(stirTimer.current)
+    stirTimer.current = window.setTimeout(() => {
+      stirTimer.current = null
+      play('stir', 0.3)
+    }, soundDelay)
     invalidate()
   }
 
@@ -100,9 +148,12 @@ export function MixBowl() {
     slimeMaterial.roughness = p.roughness
     slimeMaterial.clearcoat = p.clearcoat
     slimeMaterial.clearcoatRoughness = p.clearcoatRoughness
+    slimeMaterial.sheen = p.sheen
     lastMaterial.current = material
-    playAny(p.sounds.press)
-    stir()
+    // A soft plop of the base landing in the bowl, then the stir.
+    play('base-plop', 0.45)
+    mix.current.t = 1
+    stir(STIR_SOUND_DELAY_MS + 220)
   }, [material])
 
   // Space chooses the next base.
@@ -117,9 +168,7 @@ export function MixBowl() {
 
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
-    const m = useBuild.getState().build.material
-    if (!m) return
-    playAny(SLIME[m].sounds.press)
+    if (!useBuild.getState().build.material) return
     stir()
   }
 
@@ -167,7 +216,17 @@ export function MixBowl() {
   return (
     <group onPointerDown={onDown} scale={1.15}>
       <mesh geometry={BOWL_GEOMETRY} material={STEEL} castShadow />
-      <mesh ref={mound} geometry={MOUND_GEOMETRY} material={slimeMaterial} raycast={NO_RAYCAST} visible={!!material} />
+      <mesh ref={mound} geometry={MOUND_GEOMETRY} material={slimeMaterial} raycast={NO_RAYCAST} visible={!!material}>
+        <instancedMesh ref={beads} args={[BEAD_GEOMETRY, BEAD_MATERIAL, MOUND_BEADS.length]} raycast={NO_RAYCAST} visible={material === 'crunchy'} />
+      </mesh>
+      {material && (
+        <Html position={[0, BOWL_H + 0.5, -BOWL_R - 0.35]} center zIndexRange={[5, 0]} pointerEvents="none">
+          <p className="material-name" aria-live="polite">
+            {SLIME[material].label.toLowerCase()}
+            <small>{SLIME[material].note}</small>
+          </p>
+        </Html>
+      )}
       <group ref={spatula} position={REST_POS} rotation={REST_ROT}>
         {/* Blade down in the bowl, handle up over the rim. */}
         <RoundedBox args={[0.5, 0.04, 0.4]} radius={0.018} smoothness={2} position={[-0.5, 0, 0]} material={SPATULA} raycast={NO_RAYCAST} castShadow />

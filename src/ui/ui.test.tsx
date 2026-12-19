@@ -65,46 +65,53 @@ describe('Hint', () => {
 
   it('follows the slime build step', () => {
     render(<Hint />)
-    expect(screen.getByText('turn a knob for charms')).toHaveAttribute('data-visible', 'true')
+    expect(screen.getByText('turn a knob')).toHaveAttribute('data-visible', 'true')
     act(() => useBuild.getState().send({ type: 'dispense', kind: 'star' }))
-    expect(screen.getByText('turn a knob for charms')).toHaveAttribute('data-visible', 'false')
+    expect(screen.getByText('turn a knob')).toHaveAttribute('data-visible', 'false')
     act(() => useBuild.getState().send({ type: 'next' }))
-    expect(screen.getByText('choose a base')).toHaveAttribute('data-visible', 'true')
+    expect(screen.getByText('pick a base')).toHaveAttribute('data-visible', 'true')
   })
 })
 
 describe('SlimeSteps', () => {
   const steps = () => within(screen.getByRole('list', { name: 'Slime steps' }))
 
-  it('walks the four steps with quiet controls', () => {
+  const current = () => steps().getAllByRole('listitem').findIndex((li) => li.getAttribute('aria-current') === 'step')
+
+  it('walks the four steps with few, one-word controls', () => {
     render(<SlimeSteps />)
-    expect(steps().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1 charms', '2 material', '3 toppings', '4 play'])
-    expect(steps().getByText('1 charms')).toHaveAttribute('aria-current', 'step')
-    expect(screen.getByText('cup empty')).toBeInTheDocument()
+    // Four dots; only the current step is named.
+    expect(steps().getAllByRole('listitem')).toHaveLength(4)
+    expect(current()).toBe(0)
+    expect(screen.getByText('charms', { selector: '.step-name' })).toBeInTheDocument()
+    expect(screen.getByText('0/12')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'next' })).toBeDisabled()
 
     act(() => useBuild.getState().send({ type: 'dispense', kind: 'heart' }))
-    expect(screen.getByText('3 hearts')).toBeInTheDocument()
+    expect(screen.getByText('2/12')).toBeInTheDocument()
+    expect(screen.queryByText(/hearts/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'next' }))
-    expect(steps().getByText('2 material')).toHaveAttribute('aria-current', 'step')
+    expect(current()).toBe(1)
+    expect(screen.getByText('material', { selector: '.step-name' })).toBeInTheDocument()
 
     const bases = within(screen.getByRole('group', { name: 'Slime base' }))
-    expect(bases.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Clear', 'Butter', 'Cloud'])
+    expect(bases.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Butter', 'Clear', 'Crunchy'])
     expect(screen.getByRole('button', { name: 'next' })).toBeDisabled()
     fireEvent.click(bases.getByRole('button', { name: 'Butter' }))
     expect(useBuild.getState().build.material).toBe('butter')
     fireEvent.click(screen.getByRole('button', { name: 'next' }))
 
     const tools = within(screen.getByRole('group', { name: 'Topping' }))
-    expect(tools.getByRole('button', { name: 'charms 3' })).toHaveAttribute('aria-pressed', 'true')
+    expect(tools.getAllByRole('button').map((b) => b.textContent)).toEqual(['glitter', 'drizzle', 'charms'])
+    expect(tools.getByRole('button', { name: 'charms' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(tools.getByRole('button', { name: 'glitter' }))
     expect(useBuild.getState().tool).toBe('glitter')
     fireEvent.click(screen.getByRole('button', { name: 'done' }))
-    expect(steps().getByText('4 play')).toHaveAttribute('aria-current', 'step')
+    expect(current()).toBe(3)
     expect(useApp.getState().lastSlime?.material).toBe('butter')
 
-    fireEvent.click(screen.getByRole('button', { name: 'start over' }))
-    expect(steps().getByText('1 charms')).toHaveAttribute('aria-current', 'step')
+    fireEvent.click(screen.getByRole('button', { name: 'again' }))
+    expect(current()).toBe(0)
     expect(useBuild.getState().build.cup).toEqual([])
   })
 })

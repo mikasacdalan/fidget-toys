@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { canAdvance, charmsLeft, cupSummary, MATERIALS, MAX_DRIZZLES, MAX_SPRINKLES, STEPS } from '../lib/diySlime'
+import { canAdvance, canDrizzle, charmsLeft, MATERIALS, MAX_CHARMS, MAX_SPRINKLES, STEPS } from '../lib/diySlime'
 import { SLIME } from '../lib/slimeTextures'
 import { restartBuild, TOOLS, useBuild } from '../state/build'
 
@@ -8,12 +8,16 @@ const blurAfterClick = (e: React.MouseEvent<HTMLButtonElement>) => {
   if (e.detail > 0) e.currentTarget.blur()
 }
 
-/** The quiet footer for building a slime: which step you are on, and what you can do there. */
+/**
+ * The quiet footer for building a slime: four small dots for the steps with only the current
+ * step's name, and that step's few controls, each a word.
+ */
 export function SlimeSteps() {
   const build = useBuild((s) => s.build)
   const tool = useBuild((s) => s.tool)
   const send = useBuild((s) => s.send)
   const setTool = useBuild((s) => s.setTool)
+  const current = STEPS.indexOf(build.step)
   const next = (e: React.MouseEvent<HTMLButtonElement>) => {
     send({ type: 'next' })
     blurAfterClick(e)
@@ -29,8 +33,8 @@ export function SlimeSteps() {
     case 'charms':
       controls = (
         <>
-          <span className="cup-summary" aria-live="polite">
-            {cupSummary(build.cup) || 'cup empty'}
+          <span className="cup-count" aria-label={`${build.cup.length} of ${MAX_CHARMS} charms`}>
+            {build.cup.length}/{MAX_CHARMS}
           </span>
           {nextButton('next')}
         </>
@@ -61,8 +65,7 @@ export function SlimeSteps() {
       )
       break
     case 'toppings': {
-      const left = charmsLeft(build).length
-      const used = { glitter: build.sprinkles.length >= MAX_SPRINKLES, drizzle: build.drizzles.length >= MAX_DRIZZLES, charms: left === 0 }
+      const used = { glitter: build.sprinkles.length >= MAX_SPRINKLES, drizzle: !canDrizzle(build), charms: charmsLeft(build).length === 0 }
       controls = (
         <>
           <div className="tools" role="group" aria-label="Topping">
@@ -78,7 +81,7 @@ export function SlimeSteps() {
                   blurAfterClick(e)
                 }}
               >
-                {t === 'charms' ? `charms ${left}` : t}
+                {t}
               </button>
             ))}
           </div>
@@ -97,7 +100,7 @@ export function SlimeSteps() {
             blurAfterClick(e)
           }}
         >
-          start over
+          again
         </button>
       )
       break
@@ -105,13 +108,18 @@ export function SlimeSteps() {
 
   return (
     <div className="slime-steps">
-      <ol className="steps" aria-label="Slime steps">
-        {STEPS.map((s, i) => (
-          <li key={s} aria-current={s === build.step ? 'step' : undefined} data-done={i < STEPS.indexOf(build.step) || undefined}>
-            {i + 1} {s}
-          </li>
-        ))}
-      </ol>
+      <div className="step-dots">
+        <ol className="steps" aria-label="Slime steps">
+          {STEPS.map((s, i) => (
+            <li key={s} aria-current={i === current ? 'step' : undefined} data-done={i < current || undefined}>
+              <span className="visually-hidden">{s}</span>
+            </li>
+          ))}
+        </ol>
+        <span className="step-name" aria-hidden="true">
+          {build.step}
+        </span>
+      </div>
       <div className="step-controls">{controls}</div>
     </div>
   )
