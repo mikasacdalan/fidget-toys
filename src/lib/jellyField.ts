@@ -591,3 +591,22 @@ export function relaxStep(f: JellyField, smooth: number, decay: number): number 
   for (let k = 0; k < h.length; k++) if (inside[k]) h[k] = rest[k] + scratch[k]
   return max
 }
+
+/**
+ * Lets the jelly round (x, z), within `reach`, settle as after a stamp: anything piled past its cap
+ * spreads out, folds are smoothed and slump to the slope limit, and dent walls slump in. `r` is the
+ * fingertip still pressing there (nothing settles into it). Volume is kept.
+ */
+export function settleAround(f: JellyField, x: number, z: number, r: number, reach: number) {
+  const { n, cell, half } = f
+  const i0 = Math.max(0, Math.floor((x - reach + half) / cell))
+  const i1 = Math.min(n - 1, Math.ceil((x + reach + half) / cell))
+  const j0 = Math.max(0, Math.floor((z - reach + half) / cell))
+  const j1 = Math.min(n - 1, Math.ceil((z + reach + half) / cell))
+  settle(f, x, z, r, i0, i1, j0, j1)
+  if (f.dentSlope !== Infinity) {
+    const p = SETTLE_PAD
+    slumpDents(f, x, z, r, Math.max(0, i0 - p), Math.min(n - 1, i1 + p), Math.max(0, j0 - p), Math.min(n - 1, j1 + p))
+  }
+  f.version++
+}

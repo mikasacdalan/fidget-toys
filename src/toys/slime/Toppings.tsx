@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { shownAt, type JellyField } from '../../lib/jellyField'
+import { foldItems, foldStream, mixItem, resurface, type MixItem, type MixStream } from '../../lib/slimeFold'
 import {
   canDrizzle,
   charmsLeft,
@@ -16,11 +17,9 @@ import {
   resamplePath,
   rideOn,
   startPour,
-  type DrizzlePath,
   type Pour,
 } from '../../lib/diySlime'
 import { tubeIndices, TUBE_SIDES, writeTube } from '../../lib/syrupTube'
-import { SLIME } from '../../lib/slimeTextures'
 import { play, playAny } from '../../audio/sounds'
 import { useBuild } from '../../state/build'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -28,8 +27,12 @@ import { CHARM_GEOMETRY, CHARM_MATERIAL, NO_RAYCAST } from './charms'
 
 /*
   Glitter, syrup drizzle and charms on the slime. They all ride the jelly's heightfield: whenever
-  it changes (a press, a drag, the slow relax), their heights and tilts are worked out again from
+  it changes (a press, a fold, the slow relax), their heights and tilts are worked out again from
   the field, once per frame at most. At rest nothing runs.
+
+  While playing, the toppings move with the jelly: a fold carries them along, tucks them under the
+  lip it rolls up, smears glitter into streaks and stretches the syrup (see slimeFold). Where they
+  have got to lives here, not in the build: starting over, or a new topping, puts them back.
 */
 
 /** Charms on the slime are a little bigger than in the dispensers, and sit partly sunk in. */
@@ -44,6 +47,7 @@ const TUBE_H = 0.027
 const TUBE_SAMPLES = Math.ceil(MAX_DRIZZLE_LEN / TUBE_STEP) + 8
 const SHAKE_S = 0.6
 const SPRINKLE_DELAY_MS = 160
+const CHARM_DROPS = ['charm-drop-1', 'charm-drop-2', 'charm-drop-3'] as const
 
 /*
   Every topping material is in the transparent pass while staying fully opaque: the clear jelly's
@@ -72,6 +76,34 @@ const fx = {
   pourAt: [0, 0] as [number, number],
 }
 const nowS = () => performance.now() / 1000
+
+/** Where the toppings have been folded to (see the note at the top). */
+const mix = {
+  charms: [] as MixItem[],
+  flakes: [] as MixItem[],
+  streams: [] as MixStream[],
+  /** Goes up whenever anything moves, so the streams are smoothed and laid out again. */
+  version: 0,
+}
+
+/**
+ * Folds the toppings round the grab at (x, z) by (mx, mz), as foldJelly folds the jelly. Returns how
+ * many toppings were carried along.
+ */
+export function foldToppings(field: JellyField, x: number, z: number, mx: number, mz: number, r: number): number {
+  let carried = foldItems(field, mix.charms, x, z, mx, mz, r)
+  foldItems(field, mix.flakes, x, z, mx, mz, r, true)
+  for (const s of mix.streams) carried += foldStream(field, s, x, z, mx, mz, r) > 0 ? 1 : 0
+  mix.version++
+  return carried
+}
+
+/** How far a tucked charm, flake or stream sinks into the jelly when fully under. */
+const CHARM_TUCK = 0.1
+const FLAKE_TUCK = 0.035
+const STREAM_TUCK = 0.05
+/** Tucked toppings drift back up in small steps a few times a second, so this never runs every frame. */
+const RESURFACE_TICK_MS = 200
 
 /** Syrup still to pour: the allowance less what is on and what is being poured. */
 const syrupLeft = () => drizzleLeft(useBuild.getState().build) - (fx.pour ? pathLength(fx.pour.pts) : 0)
@@ -116,12 +148,12 @@ export function useToppingPointer() {
 function useToppingTap(invalidate: () => void, reduced: boolean) {
   return (x: number, z: number) => {
     const { build, tool, send } = useBuild.getState()
-    const sounds = SLIME[build.material ?? 'clear'].sounds
     if (tool === 'charms') {
       if (charmsLeft(build).length === 0) return
       fx.charmBorn.set(build.placed.length, reduced ? -Infinity : nowS())
       send({ type: 'dropCharm', x, z })
-      window.setTimeout(() => playAny(sounds.press, 0.45), reduced ? 0 : FALL_S * 900)
+      // Recorded: beads dropping onto slime, heard as it lands.
+      window.setTimeout(() => playAny(CHARM_DROPS, 0.5, x * 0.4), reduced ? 0 : FALL_S * 850)
     } else {
       if (build.sprinkles.length >= MAX_SPRINKLES) return
       if (!reduced) fx.shake = { x, z, born: nowS() }
@@ -146,6 +178,14 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
   const build = useBuild((s) => s.build)
   const invalidate = useThree((s) => s.invalidate)
   const flakes = useMemo(() => glitterFlakes(build.sprinkles), [build.sprinkles])
+  // New toppings (or starting over) put every topping back where the build has it.
+  useMemo(() => {
+    mix.charms = build.placed.map((c) => mixItem(c.x, c.z))
+    mix.flakes = flakes.map((f) => mixItem(f.x, f.z))
+    mix.streams = build.drizzles.map((d) => ({ pts: d.slice(), depth: new Array(d.length / 2).fill(0) }))
+    mix.version++
+  }, [build.placed, flakes, build.drizzles])
+  const resurfaceAt = useRef(0)
   const flakeMesh = useRef<THREE.InstancedMesh>(null)
   // One preallocated tube per stream (the last one also shows the stream being poured).
   const tubes = useMemo(
@@ -165,8 +205,9 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
     [],
   )
   useEffect(() => () => tubes.forEach((g) => g.dispose()), [tubes])
-  /** Each stream's smoothed path, worked out once per stream. */
-  const smoothPaths = useMemo(() => new WeakMap<DrizzlePath, number[]>(), [])
+  /** Each stream's smoothed path, worked out again only when it has moved. */
+  const smoothPaths = useMemo(() => new WeakMap<MixStream, { version: number; xz: number[] }>(), [])
+  const laidMix = useRef(-1)
   const charmMeshes = useRef<(THREE.Mesh | null)[]>([])
   const tube = useRef<THREE.Group>(null)
   const laidOut = useRef(-1)
@@ -200,16 +241,19 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
   const tubePts = useMemo(() => new Float32Array(TUBE_SAMPLES * 3), [])
   const tubeUps = useMemo(() => new Float32Array(TUBE_SAMPLES * 3), [])
   /** Lays one stream on the surface and writes its tube. */
-  const layTube = (k: number, xz: readonly number[]) => {
+  const layTube = (k: number, xz: readonly number[], depth?: readonly number[]) => {
     const g = tubes[k]
     const n = Math.min(TUBE_SAMPLES, Math.floor(xz.length / 2))
+    const last = depth ? depth.length - 1 : 0
     for (let i = 0; i < n; i++) {
       const x = xz[i * 2]
       const z = xz[i * 2 + 1]
       const r = rideOn(height, x, z, 0.04)
+      // How far this part is tucked under: from the nearest point of the stream as poured.
+      const tuck = depth && last > 0 ? depth[Math.round((i / Math.max(1, n - 1)) * last)] : 0
       // Resting on the jelly, a little sunk in, its up following the slope.
       tubePts[i * 3] = x
-      tubePts[i * 3 + 1] = r.y + TUBE_H * 0.55
+      tubePts[i * 3 + 1] = r.y + TUBE_H * 0.55 - tuck * STREAM_TUCK
       tubePts[i * 3 + 2] = z
       tubeUps[i * 3] = r.nx
       tubeUps[i * 3 + 1] = r.ny
@@ -247,19 +291,47 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
     }
 
     for (const t of fx.charmBorn.values()) if (now - t < FALL_S) animating = true
-    if (!animating && laidOut.current === fieldVersion.current) {
+
+    // Tucked toppings drift back up and glitter streaks fade, in a few small steps a second.
+    const nowMs = now * 1000
+    if (nowMs - resurfaceAt.current >= RESURFACE_TICK_MS) {
+      const step = Math.min(1, (nowMs - resurfaceAt.current) / 1000)
+      resurfaceAt.current = nowMs
+      const busy = [resurface(mix.charms, step), resurface(mix.flakes, step)].some(Boolean)
+      let streams = false
+      for (const st of mix.streams) {
+        for (let i = 0; i < st.depth.length; i++) {
+          if (st.depth[i] > 0.002) {
+            st.depth[i] *= Math.exp(-step / 3)
+            streams = true
+          } else st.depth[i] = 0
+        }
+      }
+      if (busy || streams) {
+        mix.version++
+        window.setTimeout(invalidate, RESURFACE_TICK_MS)
+      }
+    }
+
+    if (!animating && laidOut.current === fieldVersion.current && laidMix.current === mix.version) {
       return
     }
     laidOut.current = fieldVersion.current
+    laidMix.current = mix.version
 
     const fm = flakeMesh.current
     if (fm) {
       flakes.forEach((f, i) => {
-        const r = rideOn(height, f.x, f.z)
-        // Each flake lies on the surface with a small tilt of its own, so they glint one by one.
+        const at = mix.flakes[i] ?? mixItem(f.x, f.z)
+        const r = rideOn(height, at.x, at.z)
+        // Each flake lies on the surface with a small tilt of its own, so they glint one by one;
+        // smeared by a fold, it is drawn out into a streak along the drag, lying flatter.
+        const streak = at.stretch
+        const tilt = 0.35 / (1 + streak * 2)
         _q.setFromUnitVectors(UP, _n.set(r.nx, r.ny, r.nz))
-        _q2.setFromEuler(_e.set(Math.sin(f.rot * 3) * 0.35, f.rot, Math.cos(f.rot * 5) * 0.35))
-        _m.compose(_p.set(f.x, r.y + 0.004, f.z), _q.multiply(_q2), _s.setScalar(f.size))
+        _q2.setFromEuler(_e.set(Math.sin(f.rot * 3) * tilt, streak > 0.05 ? -at.dir : f.rot, Math.cos(f.rot * 5) * tilt))
+        _s.set(f.size * (1 + streak), f.size, f.size / (1 + streak * 0.45))
+        _m.compose(_p.set(at.x, r.y + 0.004 - at.depth * FLAKE_TUCK, at.z), _q.multiply(_q2), _s)
         fm.setMatrixAt(i, _m)
       })
       fm.count = flakes.length
@@ -267,12 +339,12 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
     }
 
     // Syrup streams: each a smooth tube along its path, riding the surface.
-    build.drizzles.forEach((d, k) => {
-      let xz = smoothPaths.get(d)
-      if (!xz) smoothPaths.set(d, (xz = resamplePath(d, TUBE_STEP)))
-      layTube(k, xz)
+    mix.streams.forEach((d, k) => {
+      let sp = smoothPaths.get(d)
+      if (!sp || sp.version !== mix.version) smoothPaths.set(d, (sp = { version: mix.version, xz: resamplePath(d.pts, TUBE_STEP) }))
+      layTube(k, sp.xz, d.depth)
     })
-    const live = build.drizzles.length
+    const live = mix.streams.length
     for (let k = live; k < MAX_DRIZZLES; k++) {
       if (k === live && pour && pour.pts.length >= 4) layTube(k, resamplePath(pour.pts, TUBE_STEP))
       else tubes[k].setDrawRange(0, 0)
@@ -281,14 +353,18 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
     build.placed.forEach((c, i) => {
       const m = charmMeshes.current[i]
       if (!m) return
-      const r = rideOn(height, c.x, c.z, 0.06)
+      const at = mix.charms[i] ?? mixItem(c.x, c.z)
+      const r = rideOn(height, at.x, at.z, 0.06)
       const born = fx.charmBorn.get(i) ?? -Infinity
       const s = Math.min(1, (now - born) / FALL_S)
       _q.setFromUnitVectors(UP, _n.set(r.nx, r.ny, r.nz))
+      // Tucked under a fold, it tips over a little as it goes down.
       _q2.setFromAxisAngle(UP, c.rot + (1 - s) * 2)
+      _q.multiply(_q2)
+      _q2.setFromAxisAngle(_n.set(1, 0, 0), at.depth * 0.6)
       m.quaternion.copy(_q).multiply(_q2)
       // Falling in from above, speeding up, then resting partly sunk in the surface.
-      m.position.set(c.x, r.y + CHARM_SINK + (1 - s * s) * FALL_FROM, c.z)
+      m.position.set(at.x, r.y + CHARM_SINK - at.depth * CHARM_TUCK + (1 - s * s) * FALL_FROM, at.z)
     })
 
     if (animating) state.invalidate()

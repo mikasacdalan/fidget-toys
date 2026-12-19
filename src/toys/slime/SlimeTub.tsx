@@ -17,7 +17,8 @@ import {
   createSlimeUniforms,
   createTubMaterial,
 } from './slimeMaterial'
-import { Toppings, useToppingPointer } from './Toppings'
+import { foldToppings, Toppings, useToppingPointer } from './Toppings'
+import { foldJelly } from '../../lib/slimeFold'
 import { FoamBeads } from './FoamBeads'
 import { createJellyGeometry, createTubFloorGeometry, createTubGeometry, intersectJellyRest, JELLY_R, jellyRestAt, TUB_FLOOR, TUB_H } from './tubGeometry'
 
@@ -47,8 +48,10 @@ const DENT_LIP = 0.02
 const HELD_MIN_SINK = 0.002
 /** Keyboard poke: how deep the dent at the centre goes. */
 const KEY_POKE_DEPTH = 0.3
-/** Drag stamps are spaced this share of a fingertip apart. */
-const STAMP_SPACING = 0.3
+/** A fold is heard every this far of dragging (world units), give or take. */
+const FOLD_EVERY = 0.45
+/** How wide the sounds spread left and right across the tub. */
+const PAN = 0.6
 /** Relaxing: shapes hold still for a moment after the last touch, then slowly smooth back over ~20 s, a few steps a second. */
 const RELAX_DELAY_MS = 1500
 const RELAX_TICK_MS = 250
@@ -88,6 +91,9 @@ type Finger = {
   moved: number
   /** How deep the finger had sunk at its last stamp. */
   sunk: number
+  /** Dragged since the last fold sound, and how far until the next. */
+  folded: number
+  nextFold: number
 }
 
 /** A few tiny air bubbles suspended low in the jelly: [x, y, z, radius]. */
@@ -282,12 +288,15 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
       t: now,
       moved: 0,
       sunk: 0,
+      folded: 0,
+      nextFold: FOLD_EVERY * (0.4 + Math.random() * 0.4),
     }
     fingers.current.set(e.pointerId, f)
     press(f, f.x, f.z, now)
     fieldChanged()
     markHintSeen('slime')
-    playAny(params().sounds.press, 0.7)
+    // A gentle press: soft, a little different each time, from where it was pressed.
+    playAny(params().sounds.press, 0.5, (f.x / JELLY_R) * PAN, 0.92 + Math.random() * 0.14)
   }
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
@@ -308,13 +317,22 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
     if (dist < 1e-4) return
     f.dirX = dx / dist
     f.dirZ = dz / dist
-    // Carve along the path in small steps, so a quick drag leaves a smooth furrow.
-    const nowMs = performance.now()
-    const steps = Math.max(1, Math.ceil(dist / (p.finger * STAMP_SPACING)))
-    for (let s = 1; s <= steps; s++) press(f, f.x + (dx * s) / steps, f.z + (dz * s) / steps, nowMs)
+    // A drag folds: the jelly under the fingertip is carried along with it, rolling a lip up ahead
+    // and stretching thin behind, and the toppings go with it (carried, tucked under, smeared).
+    foldJelly(field, f.x, f.z, dx, dz, p.finger)
+    foldToppings(field, f.x, f.z, dx, dz, p.finger)
     f.x = local.x
     f.z = local.z
     f.moved += dist
+    // The fingertip stays pressed in where it now is.
+    press(f, f.x, f.z, performance.now())
+    // Now and then the lip rolls over on itself: a soft fold sound.
+    f.folded += dist
+    if (f.folded >= f.nextFold) {
+      f.folded = 0
+      f.nextFold = FOLD_EVERY * (0.7 + Math.random() * 0.6)
+      playAny(p.sounds.fold, 0.32 + Math.random() * 0.14, (f.x / JELLY_R) * PAN, 0.9 + Math.random() * 0.2)
+    }
     // The drag loop follows how far the fingers carve each frame (see useFrame).
     drag.current.dist += dist
     fieldChanged()
@@ -327,8 +345,9 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
     fingers.current.delete(pointerId)
     lastTouch.current = performance.now()
     const quick = performance.now() - f.t < POKE_MS && f.moved < 0.05
-    if (quick) play('poke', 0.8)
-    else playAny(params().sounds.release, 0.55)
+    const pan = (f.x / JELLY_R) * PAN
+    if (quick) play('poke', 0.6, pan, 0.94 + Math.random() * 0.12)
+    else playAny(params().sounds.release, 0.42, pan, 0.92 + Math.random() * 0.16)
     invalidate()
   }
 
@@ -416,7 +435,13 @@ export function SlimeTub({ texture, mode }: { texture: SlimeTexture; mode: 'topp
     const target = dragLoopTarget(d.speed, sounds.voice)
     d.volume = approach(d.volume, target.volume, step)
     setLoop(sounds.drag, d.volume, target.rate)
-    if (sounds.pops.length > 0 && Math.random() < popChance(d.speed, step, sounds.voice)) playAny(sounds.pops, 0.3)
+    // Sparse one-shots on top (bubble pops, squelches, crackles), each a little different and placed
+    // round the fingers.
+    if (sounds.pops.length > 0 && Math.random() < popChance(d.speed, step, sounds.voice)) {
+      let x = 0
+      for (const f of fingers.current.values()) x = f.x
+      playAny(sounds.pops, 0.16 + Math.random() * 0.14, (x / JELLY_R) * PAN + (Math.random() - 0.5) * 0.3, 0.88 + Math.random() * 0.24)
+    }
     if (d.volume > 0) moving = true
 
     if (moving) state.invalidate()
