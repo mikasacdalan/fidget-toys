@@ -17,7 +17,7 @@ export function useKeyboard() {
       e.preventDefault()
       if (action.type === 'select') useApp.getState().setToy(action.toy)
       else if (action.type === 'shape') stepShape(action.dir)
-      else if (action.type === 'advance') useBuild.getState().send({ type: 'next' })
+      else if (action.type === 'advance') useBuild.getState().next()
       // Toy actions wait for a scene change on screen to finish, then go to the toy shown.
       else if (action.type === 'reset') useScene.getState().defer(() => useLive.getState().requestReset())
       else useScene.getState().defer(() => useLive.getState().firePrimary())
