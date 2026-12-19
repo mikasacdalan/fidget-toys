@@ -29,7 +29,8 @@ export type Transition = {
 export const DURATIONS: Record<Style, { out: number; in: number }> = {
   toy: { out: 0.12, in: 0.22 },
   shape: { out: 0.1, in: 0.18 },
-  step: { out: 0.12, in: 0.2 },
+  // A slime step hands over more gently than a toy switch: it is the end of something made.
+  step: { out: 0.35, in: 0.45 },
 }
 /** With reduced motion: plain, quick fades. */
 export const REDUCED = { out: 0.08, in: 0.1 }
@@ -103,14 +104,20 @@ export function advance(s: Transition, dt: number, reduced = false): Transition 
  * and up. Easing out it fades and sinks (or slides away); easing in it fades up and rises (or
  * slides in from the other side). Reduced motion only fades.
  */
-export function look(s: Transition, reduced = false): { alpha: number; x: number; y: number } {
-  if (s.phase === 'idle') return { alpha: 1, x: 0, y: 0 }
+export function look(s: Transition, reduced = false): { alpha: number; x: number; y: number; scale: number } {
+  if (s.phase === 'idle') return { alpha: 1, x: 0, y: 0, scale: 1 }
   const out = s.phase === 'out'
   const p = out ? easeIn(s.t) : easeOut(s.t)
   const alpha = out ? 1 - p : p
-  if (reduced) return { alpha, x: 0, y: 0 }
+  if (reduced) return { alpha, x: 0, y: 0, scale: 1 }
   const away = out ? p : 1 - p
-  if (s.style === 'shape') return { alpha, x: (out ? -1 : 1) * s.dir * away * 1.2, y: 0 }
-  const sink = s.style === 'toy' ? 0.3 : 0.18
-  return { alpha, x: 0, y: out ? -away * sink : -away * sink * 0.8 }
+  if (s.style === 'shape') return { alpha, x: (out ? -1 : 1) * s.dir * away * 1.2, y: 0, scale: 1 }
+  if (s.style === 'step') {
+    // A slime step: the finished one lifts a little and recedes; the next settles in from just
+    // below, a touch small, growing to size with the faintest overshoot.
+    if (out) return { alpha, x: 0, y: away * 0.12, scale: 1 - away * 0.04 }
+    const settle = 1 - Math.pow(1 - s.t, 3) * Math.cos(s.t * Math.PI * 1.2)
+    return { alpha, x: 0, y: -(1 - settle) * 0.1, scale: 0.96 + 0.04 * settle }
+  }
+  return { alpha, x: 0, y: out ? -away * 0.3 : -away * 0.3 * 0.8, scale: 1 }
 }

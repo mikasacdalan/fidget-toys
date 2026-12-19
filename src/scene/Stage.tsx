@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei'
 import { framing, STAGE } from '../lib/camera'
 import { look } from '../lib/transition'
 import { useScene } from '../state/scene'
+import { useBuild } from '../state/build'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { pickDpr } from '../lib/quality'
 import { createFrameStats, recordFrame } from '../lib/frameWatch'
@@ -15,20 +16,43 @@ import { Backdrop } from './Backdrop'
 const FOV = STAGE.fov
 const ELEVATION = THREE.MathUtils.degToRad(50)
 const LOOK_AT = new THREE.Vector3(0, 0.3, 0)
+/** How much closer the camera comes for playing with the finished slime. */
+const PLAY_ZOOM = 0.92
 
 /** Places the camera so the toy fits, centred in the band the UI leaves free, never under the text. */
 function CameraRig({ toy }: { toy: Toy }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const size = useThree((s) => s.size)
   const invalidate = useThree((s) => s.invalidate)
-  useEffect(() => {
-    const { distance: d, offsetY } = framing(camera.fov, size.width, size.height, STAGE.uiTop[toy], STAGE.uiBottom[toy], STAGE.fitW[toy], STAGE.fitH)
+  const reduced = useReducedMotion()
+  // Playing with the finished slime, the camera eases a touch closer.
+  const close = useBuild((s) => toy === 'slime' && s.build.step === 'play')
+  const zoom = useRef(close ? PLAY_ZOOM : 1)
+  const frame = useMemo(
+    () => framing(camera.fov, size.width, size.height, STAGE.uiTop[toy], STAGE.uiBottom[toy], STAGE.fitW[toy], STAGE.fitH),
+    [camera, size, toy],
+  )
+  const place = () => {
+    const d = frame.distance * zoom.current
     camera.position.set(0, LOOK_AT.y + Math.sin(ELEVATION) * d, Math.cos(ELEVATION) * d)
     camera.lookAt(LOOK_AT)
-    camera.setViewOffset(size.width, size.height, 0, offsetY, size.width, size.height)
+    camera.setViewOffset(size.width, size.height, 0, frame.offsetY, size.width, size.height)
     camera.updateProjectionMatrix()
+  }
+  useEffect(() => {
+    if (reduced) zoom.current = close ? PLAY_ZOOM : 1
+    place()
     invalidate()
-  }, [camera, size, toy, invalidate])
+  }, [frame, close, reduced, invalidate])
+  useFrame((state, dt) => {
+    const target = close ? PLAY_ZOOM : 1
+    if (zoom.current === target) return
+    const k = 1 - Math.exp(-Math.min(dt, 0.1) / 0.3)
+    zoom.current += (target - zoom.current) * k
+    if (Math.abs(target - zoom.current) < 1e-4) zoom.current = target
+    place()
+    state.invalidate()
+  })
   return null
 }
 
@@ -56,6 +80,7 @@ function SceneLayer({ children }: { children: ReactNode }) {
     if (!g) return
     const l = look(useScene.getState().tr, reduced)
     g.position.set(l.x, l.y, 0)
+    g.scale.setScalar(l.scale)
   })
   return <group ref={group}>{children}</group>
 }
