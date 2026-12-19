@@ -165,9 +165,9 @@ button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; bor
   gap: 6px;
 }
 .card-title { margin: 0; font-size: 11px; letter-spacing: 0.04em; color: var(--ink-soft); }
-.card-body { display: flex; flex-direction: column; gap: 4px; }
+.card-body { display: flex; flex-direction: column; gap: 2px; }
 .card-text { margin: 0; color: var(--ink); line-height: 1.4; }
-.card-note { color: var(--ink-soft); }
+.card-note { margin: 0; color: var(--ink-soft); line-height: 1.4; }
 .card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .card-back + * { margin-left: auto; }
 /* Back to the step before: a round outline button on the left, like the one way on sits right. */

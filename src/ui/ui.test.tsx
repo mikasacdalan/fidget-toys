@@ -119,8 +119,9 @@ describe('slime card and steps', () => {
     expect(screen.getByRole('button', { name: 'next' })).toBeDisabled()
     fireEvent.click(bases.getByRole('button', { name: 'Butter' }))
     expect(useBuild.getState().build.material).toBe('butter')
-    // The base's name and its few words show in the card.
+    // Only the chosen base's name shows in the card, no description.
     expect(screen.queryByText('soft and spreadable')).toBeNull()
+    expect(screen.getByText('butter')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'next' }))
 
     // The toppings tools hang under their step in the column.
@@ -140,7 +141,7 @@ describe('slime card and steps', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'done' }))
     expect(current()).toBe(3)
-    expect(screen.getByText('press and pull')).toBeInTheDocument()
+    expect(screen.getByText('butter · press and pull')).toBeInTheDocument()
     expect(useApp.getState().lastSlime?.material).toBe('butter')
 
     fireEvent.click(screen.getByRole('button', { name: 'again' }))

@@ -6,6 +6,9 @@ import { TOY_META } from '../lib/toys'
 import { restartBuild, useBuild } from '../state/build'
 import { useApp } from '../state/store'
 
+/** The chosen base's name before a step's how-to, so the card keeps saying what slime this is. */
+const withBase = (m: keyof typeof SLIME | null, hint: string) => (m ? `${SLIME[m].label.toLowerCase()} · ${hint}` : hint)
+
 /** Blur after a pointer click, so the focus ring only shows for keyboard use. */
 const blurAfterClick = (e: React.MouseEvent<HTMLButtonElement>) => {
   if (e.detail > 0) e.currentTarget.blur()
@@ -99,6 +102,11 @@ function SlimeCard() {
               />
             ))}
           </div>
+          {m && (
+            <p className="card-note" aria-live="polite">
+              {SLIME[m].label.toLowerCase()}
+            </p>
+          )}
         </Card>
       )
     }
@@ -106,7 +114,7 @@ function SlimeCard() {
       return (
         <Card back={back} action={next('done')}>
           <p className="card-text">add your toppings</p>
-          <p className="card-note">{STEP_HINT.toppings}</p>
+          <p className="card-note">{withBase(build.material, STEP_HINT.toppings)}</p>
         </Card>
       )
     case 'play':
@@ -127,7 +135,7 @@ function SlimeCard() {
           }
         >
           <p className="card-text">play with it</p>
-          <p className="card-note">{STEP_HINT.play}</p>
+          <p className="card-note">{withBase(build.material, STEP_HINT.play)}</p>
         </Card>
       )
   }
