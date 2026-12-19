@@ -1,30 +1,38 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { allPopped, bubblePosition, bubblesAlong, createGrid, flip, nextUnpopped, pop, type PopGrid } from '../../lib/popGrid'
+import { allPopped, createGrid, flip, nextUnpopped, pop, type PopGrid } from '../../lib/popGrid'
+import {
+  bubblesAlongPath,
+  COLLAR_R,
+  insidePolygon,
+  offsetOutline,
+  outlineNormals,
+  POP_LAYOUTS,
+  RIDGE_R,
+  RIM_W,
+  SHEET_LIP,
+  SPACING,
+  type PopLayout,
+  type PopVariant,
+  type Pt,
+} from '../../lib/popLayout'
 import { isSettled, stepSpring, type Spring } from '../../lib/spring'
 import { play, playAny } from '../../audio/sounds'
 import { useApp } from '../../state/store'
 import { useLive } from '../../state/live'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { discRaycast } from '../../lib/raycast'
+import { discRaycast, flatRaycast } from '../../lib/raycast'
 
-// Round pop-it, laid out like the classic toy: rows of 3, 5, 6, 6, 5, 3.
-const LAYOUT = [3, 5, 6, 6, 5, 3] as const
-const SPACING = 0.56
+// Every shape (see popLayout.ts) shares these bubble, sheet and rim proportions.
 const THICK = 0.14
 const DOME_R = 0.212
-const COLLAR_R = 0.262
 const DOME_H = 0.12
 const DIP = 0.1
 const RING_H = 0.026
-const R_IN = 1.8
-const R_OUT = 1.95
 const RIM_H = 0.075
-const RIDGE_R = 0.025
 const FLIP_DELAY_MS = 350
 const HIT_RADIUS = 0.25
-const COLOR = '#d590b2'
 
 const RING_STEPS = 10
 /**
@@ -63,37 +71,95 @@ function makeCap(): THREE.BufferGeometry {
   return up
 }
 
-/** Rounded rim, symmetric about the sheet's mid-plane, so both faces have the raised edge. */
-function makeRim(): THREE.BufferGeometry {
+/**
+ * Plate parts (sheet, rim, ridges) share one colour map laid out in sheet coordinates: u, v are
+ * (x, -z), like the extruded sheet's own UVs, scaled into the texture by its repeat and offset.
+ */
+function setSheetUvs(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const pos = geo.attributes.position
+  const uv = new Float32Array(pos.count * 2)
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = pos.getX(i)
+    uv[i * 2 + 1] = -pos.getZ(i)
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  return geo
+}
+
+/** Cross-section of the rounded rim: [distance out from the outline, height], a closed loop. */
+function rimProfile(): Pt[] {
   const mid = THICK / 2
   const hh = THICK / 2 + RIM_H
-  const cr = (R_OUT - R_IN) / 2 - 0.004
+  const cr = RIM_W / 2 - 0.004
   const yb = mid - hh
   const yt = mid + hh
-  const pts: THREE.Vector2[] = [new THREE.Vector2((R_IN + R_OUT) / 2, yb)]
+  const pts: Pt[] = [[RIM_W / 2, yb]]
   const arc = (cx: number, cy: number, a0: number, a1: number) => {
     const n = 10
     for (let k = 0; k <= n; k++) {
       const a = a0 + ((a1 - a0) * k) / n
-      pts.push(new THREE.Vector2(cx + Math.cos(a) * cr, cy + Math.sin(a) * cr))
+      pts.push([cx + Math.cos(a) * cr, cy + Math.sin(a) * cr])
     }
   }
-  // Counter-clockwise in (r, y) so the lathe normals face outwards.
-  arc(R_OUT - cr, yb + cr, -Math.PI / 2, 0)
-  arc(R_OUT - cr, yt - cr, 0, Math.PI / 2)
-  arc(R_IN + cr, yt - cr, Math.PI / 2, Math.PI)
-  arc(R_IN + cr, yb + cr, Math.PI, (Math.PI * 3) / 2)
-  pts.push(new THREE.Vector2((R_IN + R_OUT) / 2, yb))
-  return new THREE.LatheGeometry(pts, 128)
+  arc(RIM_W - cr, yb + cr, -Math.PI / 2, 0)
+  arc(RIM_W - cr, yt - cr, 0, Math.PI / 2)
+  arc(cr, yt - cr, Math.PI / 2, Math.PI)
+  arc(cr, yb + cr, Math.PI, (Math.PI * 3) / 2)
+  pts.push([RIM_W / 2, yb])
+  return pts
+}
+
+/**
+ * Rounded rim swept along the outline, symmetric about the sheet's mid-plane, so both faces have
+ * the raised edge. On the round sheet this is the same surface as a lathe.
+ */
+function makeRim(outline: readonly Pt[]): THREE.BufferGeometry {
+  const profile = rimProfile()
+  const normals = outlineNormals(outline)
+  const n = outline.length
+  const m = profile.length
+  const pos = new Float32Array(n * m * 3)
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < m; j++) {
+      const [d, y] = profile[j]
+      const k = (i * m + j) * 3
+      pos[k] = outline[i][0] + normals[i][0] * d
+      pos[k + 1] = y
+      pos[k + 2] = outline[i][1] + normals[i][1] * d
+    }
+  }
+  const build = (flipped: boolean) => {
+    const index: number[] = []
+    for (let i = 0; i < n; i++) {
+      const i2 = (i + 1) % n
+      for (let j = 0; j < m - 1; j++) {
+        const a = i * m + j
+        const b = i2 * m + j
+        if (flipped) index.push(a, a + 1, b, b, a + 1, b + 1)
+        else index.push(a, b, a + 1, b, b + 1, a + 1)
+      }
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    geo.setIndex(index)
+    geo.computeVertexNormals()
+    return geo
+  }
+  // Wind the faces so they face outwards, whichever way the outline runs.
+  let geo = build(false)
+  const far = profile.findIndex(([d], j) => j > 0 && d >= RIM_W - 1e-6)
+  const nrm = geo.attributes.normal
+  if (nrm.getX(far) * normals[0][0] + nrm.getZ(far) * normals[0][1] < 0) {
+    geo.dispose()
+    geo = build(true)
+  }
+  return setSheetUvs(geo)
 }
 
 /** Flat sheet with a hole under every bubble, spanning y = 0..THICK. */
-function makeSheet(): THREE.BufferGeometry {
-  const g = createGrid(LAYOUT)
-  const shape = new THREE.Shape()
-  shape.absarc(0, 0, R_IN + 0.04, 0, Math.PI * 2, false)
-  for (let i = 0; i < g.popped.length; i++) {
-    const [x, z] = bubblePosition(g, i, SPACING)
+function makeSheet(layout: PopLayout): THREE.BufferGeometry {
+  const shape = new THREE.Shape(offsetOutline(layout.outline, SHEET_LIP).map(([x, z]) => new THREE.Vector2(x, -z)))
+  for (const [x, z] of layout.bubbles) {
     const hole = new THREE.Path()
     hole.absarc(x, -z, COLLAR_R, 0, Math.PI * 2, true)
     shape.holes.push(hole)
@@ -103,37 +169,98 @@ function makeSheet(): THREE.BufferGeometry {
   return geo
 }
 
-/** Thin ridges between the rows, edge to edge inside the rim, on both faces. */
-function ridgeLines(): { z: number; length: number }[] {
-  const out: { z: number; length: number }[] = []
-  for (let k = 1; k < LAYOUT.length; k++) {
-    const z = (k - LAYOUT.length / 2) * SPACING
-    out.push({ z, length: 2 * Math.sqrt(R_IN * R_IN - z * z) })
+/** One thin ridge, a capsule when straight and a tube when curved; its ends run into the rim. */
+function makeRidge(points: readonly Pt[]): THREE.BufferGeometry {
+  let geo: THREE.BufferGeometry
+  if (points.length === 2) {
+    const [[x0, z0], [x1, z1]] = points
+    geo = new THREE.CapsuleGeometry(RIDGE_R, Math.hypot(x1 - x0, z1 - z0), 6, 12)
+    geo.rotateZ(Math.PI / 2)
+    geo.rotateY(-Math.atan2(z1 - z0, x1 - x0))
+    geo.translate((x0 + x1) / 2, 0, (z0 + z1) / 2)
+  } else {
+    const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)))
+    geo = new THREE.TubeGeometry(curve, points.length * 3, RIDGE_R, 12, false)
   }
-  return out
+  return setSheetUvs(geo)
 }
 
-const SHEET_EXTENT = R_IN + 0.04
+/** Half the side of the square the plate's textures cover, in sheet units. */
+function textureExtent(layout: PopLayout): number {
+  return Math.max(layout.half[0], layout.half[1]) + 0.05
+}
 
 /*
-  Pointer hits test flat discs instead of every triangle (the caps alone are tens of thousands,
+  Pointer hits test flat shapes instead of every triangle (the caps alone are tens of thousands,
   with morph targets): a bubble at its collar, the whole toy at its top face. Purely decorative
   parts are not tested at all.
 */
 const CAP_RAYCAST = discRaycast(0, COLLAR_R)
-const SHEET_RAYCAST = discRaycast(THICK, R_OUT)
 const NO_RAYCAST = () => null
 
-function makeSilicone(aoMap?: THREE.Texture): THREE.MeshPhysicalMaterial {
+function sheetRaycast(layout: PopLayout) {
+  const outer = offsetOutline(layout.outline, RIM_W)
+  const [hx, hz] = layout.half
+  return flatRaycast(THICK, (x, z) => Math.abs(x) <= hx && Math.abs(z) <= hz && insidePolygon(outer, x, z))
+}
+
+type Built = {
+  sheet: THREE.BufferGeometry
+  rim: THREE.BufferGeometry
+  ridges: { key: string; geo: THREE.BufferGeometry }[]
+  sheetRaycast: ReturnType<typeof flatRaycast>
+}
+
+/** Geometry per shape, built the first time it is shown and kept, like the shared cap. */
+const BUILT = new Map<PopVariant, Built>()
+function built(layout: PopLayout): Built {
+  let b = BUILT.get(layout.id)
+  if (!b) {
+    b = {
+      sheet: makeSheet(layout),
+      rim: makeRim(layout.outline),
+      ridges: layout.ridges.map((r, k) => ({ key: `${k}`, geo: makeRidge(r) })),
+      sheetRaycast: sheetRaycast(layout),
+    }
+    BUILT.set(layout.id, b)
+  }
+  return b
+}
+
+function makeSilicone(opts: { color: string; sheen: string; map?: THREE.Texture; aoMap?: THREE.Texture }): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
-    color: COLOR,
+    color: opts.map ? '#ffffff' : opts.color,
+    map: opts.map ?? null,
     roughness: 0.6,
     sheen: 0.35,
     sheenRoughness: 0.6,
-    sheenColor: new THREE.Color('#ffe4ef'),
-    aoMap: aoMap ?? null,
+    sheenColor: new THREE.Color(opts.sheen),
+    aoMap: opts.aoMap ?? null,
     aoMapIntensity: 0.85,
   })
+}
+
+/** The plate's colours, from the layout's colour bands, in sheet coordinates (see setSheetUvs). */
+function makeColorMap(layout: PopLayout): THREE.Texture {
+  const size = 256
+  const E = textureExtent(layout)
+  const data = new Uint8Array(size * size * 4)
+  for (let row = 0; row < size; row++) {
+    const z = (0.5 - (row + 0.5) / size) * 2 * E
+    for (let col = 0; col < size; col++) {
+      const x = ((col + 0.5) / size - 0.5) * 2 * E
+      const [r, g, b] = layout.plateColor(x, z)
+      data.set([Math.round(r), Math.round(g), Math.round(b), 255], (row * size + col) * 4)
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.magFilter = THREE.LinearFilter
+  tex.minFilter = THREE.LinearFilter
+  tex.repeat.set(1 / (2 * E), 1 / (2 * E))
+  tex.offset.set(0.5, 0.5)
+  tex.needsUpdate = true
+  return tex
 }
 
 /**
@@ -141,23 +268,22 @@ function makeSilicone(aoMap?: THREE.Texture): THREE.MeshPhysicalMaterial {
  * sides of each ridge and inside the rim. The extruded sheet's UVs are its shape coordinates,
  * so the canvas is drawn straight in (x, z).
  */
-function makeSheetAo(): THREE.Texture {
+function makeSheetAo(layout: PopLayout): THREE.Texture {
   const size = 1024
+  const E = textureExtent(layout)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
   const ctx = canvas.getContext('2d')
   const tex = new THREE.CanvasTexture(canvas)
-  tex.repeat.set(1 / (2 * SHEET_EXTENT), 1 / (2 * SHEET_EXTENT))
+  tex.repeat.set(1 / (2 * E), 1 / (2 * E))
   tex.offset.set(0.5, 0.5)
   if (!ctx) return tex
-  const px = size / (2 * SHEET_EXTENT)
-  const X = (x: number) => (x + SHEET_EXTENT) * px
+  const px = size / (2 * E)
+  const X = (x: number) => (x + E) * px
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, size, size)
   ctx.globalCompositeOperation = 'multiply'
-  const g = createGrid(LAYOUT)
-  for (let i = 0; i < g.popped.length; i++) {
-    const [x, z] = bubblePosition(g, i, SPACING)
+  for (const [x, z] of layout.bubbles) {
     const grad = ctx.createRadialGradient(X(x), X(z), COLLAR_R * px, X(x), X(z), (COLLAR_R + 0.09) * px)
     grad.addColorStop(0, '#8a8a8a')
     grad.addColorStop(0.35, '#cfcfcf')
@@ -165,20 +291,23 @@ function makeSheetAo(): THREE.Texture {
     ctx.fillStyle = grad
     ctx.fillRect(X(x - COLLAR_R - 0.1), X(z - COLLAR_R - 0.1), (COLLAR_R + 0.1) * 2 * px, (COLLAR_R + 0.1) * 2 * px)
   }
-  for (const { z } of ridgeLines()) {
-    const w = 0.07
-    const grad = ctx.createLinearGradient(0, X(z - w), 0, X(z + w))
-    grad.addColorStop(0, '#fff')
-    grad.addColorStop(0.5, '#9a9a9a')
-    grad.addColorStop(1, '#fff')
-    ctx.fillStyle = grad
-    ctx.fillRect(0, X(z - w), size, 2 * w * px)
+  // A soft line: stacked strokes, each a little narrower, multiply to a falloff towards the middle.
+  const softLine = (path: readonly Pt[], closed: boolean, halfWidth: number, darkest: number) => {
+    const N = 10
+    const v = Math.round(255 * Math.pow(darkest, 1 / N))
+    ctx.strokeStyle = `rgb(${v}, ${v}, ${v})`
+    ctx.lineJoin = 'round'
+    ctx.lineCap = 'butt'
+    for (let k = 0; k < N; k++) {
+      ctx.lineWidth = 2 * halfWidth * px * (1 - k / N)
+      ctx.beginPath()
+      path.forEach(([x, z], i) => (i === 0 ? ctx.moveTo(X(x), X(z)) : ctx.lineTo(X(x), X(z))))
+      if (closed) ctx.closePath()
+      ctx.stroke()
+    }
   }
-  const rim = ctx.createRadialGradient(X(0), X(0), (R_IN - 0.12) * px, X(0), X(0), R_IN * px)
-  rim.addColorStop(0, '#fff')
-  rim.addColorStop(1, '#808080')
-  ctx.fillStyle = rim
-  ctx.fillRect(0, 0, size, size)
+  for (const ridge of layout.ridges) softLine(ridge, false, 0.07, 0.6)
+  softLine(layout.outline, true, 0.12, 0.5)
   tex.needsUpdate = true
   return tex
 }
@@ -205,13 +334,6 @@ function makeCapAo(dimple: boolean): THREE.Texture {
 }
 
 const CAP = makeCap()
-const RIM = makeRim()
-const SHEET = makeSheet()
-const RIDGES = ridgeLines().map(({ z, length }) => {
-  const geo = new THREE.CapsuleGeometry(RIDGE_R, length, 6, 12)
-  geo.rotateZ(Math.PI / 2)
-  return { z, geo }
-})
 
 type BubbleProps = {
   x: number
@@ -282,8 +404,17 @@ function Bubble({ x, z, popped, materials, resetDelay, onDown }: BubbleProps) {
   )
 }
 
+/** The pop-it in the chosen shape. Switching shape starts a fresh sheet. */
 export function PopIt() {
-  const [grid, setGrid] = useState<PopGrid>(() => createGrid(LAYOUT))
+  const variant = useApp((s) => s.popitVariant)
+  return <PopItSheet key={variant} layout={POP_LAYOUTS[variant]} />
+}
+
+const UP = new THREE.Vector3(0, 1, 0)
+
+function PopItSheet({ layout }: { layout: PopLayout }) {
+  const parts = built(layout)
+  const [grid, setGrid] = useState<PopGrid>(() => createGrid(layout.rows))
   const gridRef = useRef(grid)
   gridRef.current = grid
   const pointerDown = useRef(false)
@@ -291,7 +422,8 @@ export function PopIt() {
   const lastPoint = useRef<[number, number] | null>(null)
   const plane = useMemo(() => new THREE.Plane(), [])
   const tmpA = useMemo(() => new THREE.Vector3(), [])
-  const tmpB = useMemo(() => new THREE.Vector3(), [])
+  const tmpM = useMemo(() => new THREE.Matrix4(), [])
+  const localRay = useMemo(() => new THREE.Ray(), [])
   const flipping = useRef(false)
   const flipSpring = useRef<Spring>({ value: 0, velocity: 0 })
   const flipTarget = useRef(0)
@@ -309,23 +441,32 @@ export function PopIt() {
 
   // Soft-touch silicone: matte, with a gentle fabric-like sheen and no clearcoat gloss.
   // The sheet and the caps carry baked soft occlusion; the rim and ridges use the plain material.
+  // The plate takes its colour bands from one map; each bubble cap is the plain colour of its band.
   const materials = useMemo(() => {
-    const sheetAo = makeSheetAo()
+    const colorMap = makeColorMap(layout)
+    const sheetAo = makeSheetAo(layout)
     const domeAo = makeCapAo(false)
     const dimpleAo = makeCapAo(true)
-    return {
-      plain: makeSilicone(),
-      sheet: makeSilicone(sheetAo),
-      caps: { dome: makeSilicone(domeAo), dimple: makeSilicone(dimpleAo) },
-      textures: [sheetAo, domeAo, dimpleAo],
+    const { sheen } = layout
+    const caps = new Map<string, { dome: THREE.Material; dimple: THREE.Material }>()
+    for (const color of new Set(layout.bubbleColor)) {
+      caps.set(color, { dome: makeSilicone({ color, sheen, aoMap: domeAo }), dimple: makeSilicone({ color, sheen, aoMap: dimpleAo }) })
     }
-  }, [])
+    return {
+      plain: makeSilicone({ color: '#fff', sheen, map: colorMap }),
+      sheet: makeSilicone({ color: '#fff', sheen, map: colorMap, aoMap: sheetAo }),
+      caps,
+      textures: [colorMap, sheetAo, domeAo, dimpleAo],
+    }
+  }, [layout])
   useEffect(
     () => () => {
       materials.plain.dispose()
       materials.sheet.dispose()
-      materials.caps.dome.dispose()
-      materials.caps.dimple.dispose()
+      for (const c of materials.caps.values()) {
+        c.dome.dispose()
+        c.dimple.dispose()
+      }
       materials.textures.forEach((t) => t.dispose())
     },
     [materials],
@@ -346,7 +487,7 @@ export function PopIt() {
   useLayoutEffect(() => {
     if (seenSide.current === grid.side) return
     seenSide.current = grid.side
-    if (spin.current) spin.current.rotation.x = 0
+    if (spin.current) spin.current.rotation.z = 0
     if (lift.current) lift.current.position.y = 0
     flipSpring.current = { value: 0, velocity: 0 }
     flipping.current = false
@@ -426,7 +567,7 @@ export function PopIt() {
     if (flipTarget.current === 0) return
     flipSpring.current = stepSpring(flipSpring.current, flipTarget.current, 60, 11, dt)
     const v = flipSpring.current.value
-    if (spin.current) spin.current.rotation.x = v
+    if (spin.current) spin.current.rotation.z = v
     if (lift.current) lift.current.position.y = Math.sin(Math.min(Math.max(v / Math.PI, 0), 1) * Math.PI) * 0.8
     if (isSettled(flipSpring.current, flipTarget.current, 0.01)) finishFlip()
     else state.invalidate()
@@ -441,20 +582,22 @@ export function PopIt() {
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     const c = content.current
     if (!c || !pointerDown.current || flipping.current) return
-    c.getWorldPosition(tmpA)
-    plane.setFromNormalAndCoplanarPoint(tmpB.set(0, 1, 0), tmpA.setY(tmpA.y + THICK))
-    if (!e.ray.intersectPlane(plane, tmpA)) return
-    const p = c.worldToLocal(tmpA)
+    // The sheet's top face, in the sheet's own (scaled, maybe mirrored) space.
+    localRay.copy(e.ray).applyMatrix4(tmpM.copy(c.matrixWorld).invert())
+    plane.set(UP, -THICK)
+    const p = localRay.intersectPlane(plane, tmpA)
+    if (!p) return
     // After the pointer leaves and comes back mid-drag, resume from where it re-entered.
     const last = lastPoint.current ?? [p.x, p.z]
-    for (const i of bubblesAlong(gridRef.current, last[0], last[1], p.x, p.z, SPACING, HIT_RADIUS)) doPop(i)
+    for (const i of bubblesAlongPath(layout.bubbles, last[0], last[1], p.x, p.z, SPACING / 4, HIT_RADIUS)) doPop(i)
     lastPoint.current = [p.x, p.z]
   }
 
   // The raised rim reaches RIM_H below the sheet, so the whole toy is lifted by that much to rest
-  // its rim on the floor rather than sink into it.
+  // its rim on the floor rather than sink into it. Each shape is drawn at its own scale so all of
+  // them fit the same framing.
   return (
-    <group position={[0, RIM_H, 0]}>
+    <group position={[0, RIM_H * layout.scale, 0]} scale={layout.scale}>
       <group
         ref={lift}
         onPointerDown={(e) => {
@@ -475,24 +618,25 @@ export function PopIt() {
       >
         <group position={[0, THICK / 2, 0]}>
           <group ref={spin}>
-            <group ref={content} position={[0, -THICK / 2, 0]}>
-              <mesh geometry={SHEET} material={materials.sheet} raycast={SHEET_RAYCAST} castShadow receiveShadow />
-              <mesh geometry={RIM} material={material} raycast={NO_RAYCAST} castShadow receiveShadow />
-              {RIDGES.map(({ z, geo }) => (
-                <group key={z} position={[0, 0, z]}>
+            {/* The flip turns the sheet over side to side, so its far side is its mirror image. */}
+            <group ref={content} position={[0, -THICK / 2, 0]} scale={[grid.side === 1 ? -1 : 1, 1, 1]}>
+              <mesh geometry={parts.sheet} material={materials.sheet} raycast={parts.sheetRaycast} castShadow receiveShadow />
+              <mesh geometry={parts.rim} material={material} raycast={NO_RAYCAST} castShadow receiveShadow />
+              {parts.ridges.map(({ key, geo }) => (
+                <group key={key}>
                   <mesh geometry={geo} material={material} position={[0, THICK, 0]} raycast={NO_RAYCAST} castShadow receiveShadow />
                   <mesh geometry={geo} material={material} raycast={NO_RAYCAST} castShadow receiveShadow />
                 </group>
               ))}
               {grid.popped.map((popped, i) => {
-                const [x, z] = bubblePosition(grid, i, SPACING)
+                const [x, z] = layout.bubbles[i]
                 return (
                   <Bubble
                     key={`${grid.side}-${i}`}
                     x={x}
                     z={z}
                     popped={popped}
-                    materials={materials.caps}
+                    materials={materials.caps.get(layout.bubbleColor[i])!}
                     resetDelay={resetDelays ? 40 + i * 16 : 0}
                     onDown={(e) => {
                       pointerDown.current = true

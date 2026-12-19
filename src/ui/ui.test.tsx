@@ -5,6 +5,7 @@ import { useLive } from '../state/live'
 import { Dock } from './Dock'
 import { Hint } from './Hint'
 import { ResetButton } from './ResetButton'
+import { PopItControls } from './PopItControls'
 import { SoundToggle } from './SoundToggle'
 import { SlimeSteps } from './SlimeSteps'
 import { useBuild } from '../state/build'
@@ -133,5 +134,21 @@ describe('ResetButton', () => {
     render(<ResetButton />)
     act(() => useLive.getState().setPopState(18, true))
     expect(screen.getByRole('button', { name: 'reset' })).toBeDisabled()
+  })
+})
+
+describe('PopItControls', () => {
+  it('offers three shapes, marks the current one and remembers a pick', () => {
+    render(<PopItControls />)
+    const shapes = within(screen.getByRole('group', { name: 'Pop-it shape' }))
+    expect(shapes.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Round', 'Popsicle', 'Watermelon'])
+    expect(shapes.getByRole('button', { name: 'Round' })).toHaveAttribute('aria-pressed', 'true')
+    const popsicle = shapes.getByRole('button', { name: 'Popsicle' })
+    popsicle.focus()
+    fireEvent.click(popsicle, { detail: 1 })
+    expect(useApp.getState().popitVariant).toBe('popsicle')
+    expect(popsicle).toHaveAttribute('aria-pressed', 'true')
+    expect(popsicle).not.toBe(document.activeElement)
+    expect(screen.getByRole('button', { name: 'reset' })).toBeInTheDocument()
   })
 })

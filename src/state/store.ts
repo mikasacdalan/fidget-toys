@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { TOYS, type Toy } from '../lib/toys'
 import { parseSavedSlime, type SavedSlime } from '../lib/diySlime'
+import { isPopVariant, type PopVariant } from '../lib/popLayout'
 
 export const STORAGE_KEY = 'fidget-toys:v1'
 
@@ -13,10 +14,13 @@ export type AppState = {
   /** The last slime built to the end, shown again on the play step next visit. */
   lastSlime: SavedSlime | null
   hintsSeen: Record<Toy, boolean>
+  /** The pop-it's shape. */
+  popitVariant: PopVariant
   setToy: (toy: Toy) => void
   toggleSound: () => void
   setLastSlime: (slime: SavedSlime | null) => void
   markHintSeen: (toy: Toy) => void
+  setPopitVariant: (v: PopVariant) => void
 }
 
 export const useApp = create<AppState>()(
@@ -26,11 +30,13 @@ export const useApp = create<AppState>()(
       soundOn: false,
       lastSlime: null,
       hintsSeen: { slime: false, popit: false, spinner: false },
+      popitVariant: 'round',
       setToy: (toy) => set({ toy }),
       toggleSound: () => set((s) => ({ soundOn: !s.soundOn })),
       setLastSlime: (lastSlime) => set({ lastSlime }),
       markHintSeen: (toy) =>
         set((s) => (s.hintsSeen[toy] ? s : { hintsSeen: { ...s.hintsSeen, [toy]: true } })),
+      setPopitVariant: (popitVariant) => set({ popitVariant }),
     }),
     {
       name: STORAGE_KEY,
@@ -38,7 +44,8 @@ export const useApp = create<AppState>()(
       // (v1 and v2 kept one) is dropped.
       // v4: the slime is built step by step; the old texture choice is dropped, and the slime hint
       // shows again since the slime now starts differently. merge still validates what is left.
-      version: 4,
+      // v5: the pop-it's shape is kept (round when missing); nothing older needs changing.
+      version: 5,
       migrate: (persisted, version) => {
         const rest = { ...((persisted ?? {}) as Record<string, unknown>) }
         delete rest.surface
@@ -61,6 +68,7 @@ export const useApp = create<AppState>()(
           soundOn: typeof p.soundOn === 'boolean' ? p.soundOn : current.soundOn,
           lastSlime: parseSavedSlime(p.lastSlime),
           hintsSeen,
+          popitVariant: isPopVariant(p.popitVariant) ? p.popitVariant : current.popitVariant,
         }
       },
       partialize: (s) => ({
@@ -68,6 +76,7 @@ export const useApp = create<AppState>()(
         soundOn: s.soundOn,
         lastSlime: s.lastSlime,
         hintsSeen: s.hintsSeen,
+        popitVariant: s.popitVariant,
       }),
     },
   ),
