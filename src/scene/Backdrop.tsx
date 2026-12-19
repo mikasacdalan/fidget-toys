@@ -100,7 +100,7 @@ function createResources() {
   const floorScene = new THREE.Scene()
   floorScene.add(shells)
   const makeTarget = () => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, colorSpace: THREE.SRGBColorSpace })
-  // Two bakes, so a new one can fade in over the last one.
+  // The clean rug and the rug with the shown toy's footprint.
   const targets = [makeTarget(), makeTarget()]
   const quadPlane = new THREE.PlaneGeometry(1, 1)
   const back = createQuad(-1e6, false, quadPlane)
@@ -119,9 +119,14 @@ function createResources() {
 }
 
 const CLEAR = new THREE.Color()
-/** Seconds a new bake takes to fade in over the last one. */
-const CROSSFADE = 0.3
 
+/**
+ * Two bakes of the rug at the current view: a clean one with nothing standing on it, and one with the
+ * shown toy's footprint (the pile pressed flat and darkened round its base). The quads draw a mix of
+ * the two by how present the toy is, so while a toy fades or slides away its footprint fades with it
+ * and no dark patch is ever left on the rug without a toy on it. A new scene is baked at the hidden
+ * midpoint of a change, when only the clean rug shows, so it never pops.
+ */
 export function Backdrop({ toy, floor }: { toy: Toy; floor: Floor }) {
   const gl = useThree((s) => s.gl)
   const camera = useThree((s) => s.camera)
@@ -132,10 +137,8 @@ export function Backdrop({ toy, floor }: { toy: Toy; floor: Floor }) {
   const reduced = useReducedMotion()
   const res = useMemo(createResources, [])
   const dirty = useRef(true)
-  /** What the last bake was of, to tell a new scene (crossfade) from a new size (no fade). */
-  const baked = useRef<{ scene: string; view: string } | null>(null)
-  const current = useRef(0)
-  const fade = useRef(1)
+  /** The view the clean rug was last baked at: it only needs baking again when that changes. */
+  const cleanView = useRef('')
 
   useEffect(() => {
     camera.layers.enable(BACKDROP_LAYER)
@@ -148,63 +151,57 @@ export function Backdrop({ toy, floor }: { toy: Toy; floor: Floor }) {
     invalidate()
   }, [toy, floor.hx, floor.hz, floor.r, floor.contact, size.width, size.height, dpr, lowQuality, invalidate])
 
-  useFrame((state, dt) => {
+  useFrame(() => {
     const { back, front, targets } = res
+    const [clean, scene] = targets
     if (dirty.current) {
       dirty.current = false
       const buf = gl.getDrawingBufferSize(new THREE.Vector2())
       const scale = Math.min(lowQuality ? LOW_SCALE : 1, Math.sqrt(MAX_BAKE_PX / (buf.x * buf.y)))
       const w = Math.max(1, Math.round(buf.x * scale))
       const h = Math.max(1, Math.round(buf.y * scale))
-      const sig = { scene: `${toy}|${floor.hx}|${floor.hz}|${floor.r}|${floor.contact}`, view: `${w}x${h}|${count(lowQuality)}` }
-      // A new scene at the same size fades in over the old bake; anything else just replaces it.
-      const crossfade = !!baked.current && baked.current.view === sig.view && baked.current.scene !== sig.scene
-      baked.current = sig
-      const from = current.current
-      const into = crossfade ? 1 - from : from
-      const target = targets[into]
-      target.setSize(w, h)
+      const view = `${w}x${h}|${count(lowQuality)}`
 
-      const meta = TOY_META[toy]
       const box = floorFootprint(camera, 0.8)
       res.shells.position.set(box.cx, 0, box.cz)
       res.shells.scale.set(box.w, 1, box.d)
       const n = count(lowQuality)
       res.shells.count = n
       res.furUniforms.uCount.value = n
-      res.furUniforms.uFootHalf.value.set(floor.hx, floor.hz)
-      res.furUniforms.uFootR.value = floor.r
-      res.furUniforms.uAO.value = floor.contact
-      furColor(meta.tint, res.furUniforms.uBase.value)
+      furColor(RUG_TINT, res.furUniforms.uBase.value)
 
-      const prevTarget = gl.getRenderTarget()
-      const prevClear = gl.getClearColor(CLEAR.clone())
-      const prevAlpha = gl.getClearAlpha()
-      const prevAutoClear = gl.autoClear
-      gl.autoClear = true
-      gl.setRenderTarget(target)
-      gl.setClearColor(furColor(meta.tint, CLEAR).multiplyScalar(0.4), 1)
-      gl.render(res.floorScene, camera)
-      gl.setRenderTarget(prevTarget)
-      gl.setClearColor(prevClear, prevAlpha)
-      gl.autoClear = prevAutoClear
-
-      current.current = into
-      fade.current = crossfade && !reduced ? 0 : 1
+      const bake = (target: THREE.WebGLRenderTarget, f: Floor) => {
+        target.setSize(w, h)
+        res.furUniforms.uFootHalf.value.set(f.hx, f.hz)
+        res.furUniforms.uFootR.value = f.r
+        res.furUniforms.uAO.value = f.contact
+        const prevTarget = gl.getRenderTarget()
+        const prevClear = gl.getClearColor(CLEAR.clone())
+        const prevAlpha = gl.getClearAlpha()
+        const prevAutoClear = gl.autoClear
+        gl.autoClear = true
+        gl.setRenderTarget(target)
+        gl.setClearColor(furColor(RUG_TINT, CLEAR).multiplyScalar(0.4), 1)
+        gl.render(res.floorScene, camera)
+        gl.setRenderTarget(prevTarget)
+        gl.setClearColor(prevClear, prevAlpha)
+        gl.autoClear = prevAutoClear
+      }
+      if (cleanView.current !== view) {
+        cleanView.current = view
+        bake(clean, NOTHING)
+      }
+      bake(scene, floor)
       for (const q of [back, front]) {
-        q.material.uniforms.uA.value = targets[from].texture
-        q.material.uniforms.uB.value = target.texture
+        q.material.uniforms.uA.value = clean.texture
+        q.material.uniforms.uB.value = scene.texture
       }
     }
-    if (fade.current < 1) {
-      fade.current = Math.min(1, fade.current + dt / CROSSFADE)
-      state.invalidate()
-    }
-    const k = fade.current * fade.current * (3 - 2 * fade.current)
-    back.material.uniforms.uMix.value = k
-    front.material.uniforms.uMix.value = k
-    // The rug drawn again over the toy fades it out and in during a scene change.
+    // How present the toy is: its footprint on the rug fades with it, and the rug drawn again over the
+    // toy fades the toy itself out and in.
     const alpha = look(useScene.getState().tr, reduced).alpha
+    back.material.uniforms.uMix.value = alpha
+    front.material.uniforms.uMix.value = alpha
     front.material.uniforms.uOpacity.value = 1 - alpha
     front.mesh.visible = alpha < 0.999
   })
@@ -218,3 +215,9 @@ export function Backdrop({ toy, floor }: { toy: Toy; floor: Floor }) {
 }
 
 const count = (low: boolean) => (low ? SHELLS_LOW : SHELLS)
+
+/** Nothing standing on the rug: a footprint far off the floor, with no contact shading. */
+const NOTHING: Floor = { hx: 0, hz: 0, r: -1000, contact: 0 }
+
+/** One fur colour for every toy, so the clean rug is the same bake whichever toy stands on it. */
+const RUG_TINT = TOY_META.popit.tint
