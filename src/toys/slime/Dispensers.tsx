@@ -23,10 +23,10 @@ import { heapTone } from '../../lib/charmShapes'
 
 const TRAY_TOP = 0.09
 const BASE_R = 0.3
-const BASE_H = 0.5
+export const BASE_H = 0.5
 const BASE_Z = -0.2
-const GLOBE_R = 0.4
-const GLOBE_Y = BASE_H + GLOBE_R - 0.05
+export const GLOBE_R = 0.4
+export const GLOBE_Y = BASE_H + GLOBE_R - 0.05
 const CUP_FLOOR_R = 0.2
 const CUP_TOP_R = 0.25
 const CUP_H = 0.22
@@ -36,7 +36,9 @@ const KNOB_Y = 0.45
 const CHUTE_Y = 0.26
 const CHUTE_Z = BASE_Z + BASE_R * 0.93 + 0.05
 /** Charms in each globe at the start: more than the cups can ever take from it. */
-const IN_GLOBE = 22
+const IN_GLOBE_MAX = 44
+/** Enough of each kind to fill the globe to about its middle, as a real gumball machine looks. */
+export const inGlobe = (kind: CharmKind) => (kind === 'bead' ? 44 : 34)
 /** Charms here are drawn this much bigger than their base size, so they read clearly. */
 const SCALE = 1.25
 /** A knob turn takes this long; the dropped charms leave the chute this far apart. */
@@ -106,14 +108,14 @@ function newPose(rand: () => number, kind: CharmKind): Pose {
   return { yaw: rand() * Math.PI * 2, tiltX: (rand() - 0.5) * tilt, tiltZ: (rand() - 0.5) * tilt, tumble: 0 }
 }
 
-const GLOBE_BOX: Globe = { kind: 'globe', x: 0, y: GLOBE_Y, z: BASE_Z, r: GLOBE_R - 0.012, floorY: BASE_H }
-const CUP_BOX: Cup = { kind: 'cup', x: 0, z: CUP_Z, floorY: 0.012, topY: CUP_H, rFloor: CUP_FLOOR_R - 0.014, rTop: CUP_TOP_R - 0.02 }
+export const GLOBE_BOX: Globe = { kind: 'globe', x: 0, y: GLOBE_Y, z: BASE_Z, r: GLOBE_R - 0.012, floorY: BASE_H }
+export const CUP_BOX: Cup = { kind: 'cup', x: 0, z: CUP_Z, floorY: 0.012, topY: CUP_H, rFloor: CUP_FLOOR_R - 0.014, rTop: CUP_TOP_R - 0.02 }
 
 /** Settled heaps, by dispenser: settling is the costly part of showing the shelf, so it runs once. */
 const heaps = new Map<string, { bodies: Body[]; poses: Pose[] }>()
 
 /** A globe's heap, dropped in loosely and settled to rest at the bottom. Same every time per dispenser. */
-function settledHeap(kind: CharmKind, seed: number): { bodies: Body[]; poses: Pose[] } {
+export function settledHeap(kind: CharmKind, seed: number): { bodies: Body[]; poses: Pose[] } {
   const key = `${kind}:${seed}`
   const hit = heaps.get(key)
   if (hit) return hit
@@ -121,10 +123,11 @@ function settledHeap(kind: CharmKind, seed: number): { bodies: Body[]; poses: Po
   const [rx, ry] = halfSize(kind)
   const world: World = { box: GLOBE_BOX, bodies: [] }
   const poses: Pose[] = []
-  for (let k = 0; k < IN_GLOBE; k++) {
+  const count = inGlobe(kind)
+  for (let k = 0; k < count; k++) {
     const a = rand() * Math.PI * 2
     const r = Math.sqrt(rand()) * 0.18
-    world.bodies.push(body([Math.cos(a) * r, GLOBE_Y - 0.15 + (k / IN_GLOBE) * 0.4, BASE_Z + Math.sin(a) * r], rx, ry))
+    world.bodies.push(body([Math.cos(a) * r, GLOBE_Y - 0.15 + (k / count) * 0.4, BASE_Z + Math.sin(a) * r], rx, ry))
     poses.push(newPose(rand, kind))
   }
   settle(world, 8)
@@ -305,7 +308,7 @@ function Dispenser({ kind, index, inCup, spot, hold }: { kind: CharmKind; index:
         <cylinderGeometry args={[0.5, 0.5, 1.45, 12]} />
       </mesh>
       <mesh geometry={BASE_GEOMETRY} material={BODY} position={[0, 0, BASE_Z]} raycast={NO_RAYCAST} castShadow />
-      <instancedMesh ref={globeMesh} args={[CHARM_GEOMETRY[kind], CHARM_MATERIAL[kind], IN_GLOBE]} raycast={NO_RAYCAST} frustumCulled={false} />
+      <instancedMesh ref={globeMesh} args={[CHARM_GEOMETRY[kind], CHARM_MATERIAL[kind], IN_GLOBE_MAX]} raycast={NO_RAYCAST} frustumCulled={false} />
       <mesh geometry={GLOBE_GEOMETRY} material={GLASS} position={[0, GLOBE_Y, BASE_Z]} raycast={NO_RAYCAST} renderOrder={2} />
       <mesh geometry={LID_GEOMETRY} material={BODY} position={[0, GLOBE_Y + GLOBE_R + 0.015, BASE_Z]} raycast={NO_RAYCAST} />
       <mesh ref={knob} geometry={KNOB_GEOMETRY} material={KNOB} position={[0, KNOB_Y, BASE_Z + BASE_R * 0.92 + 0.03]} raycast={NO_RAYCAST} castShadow />

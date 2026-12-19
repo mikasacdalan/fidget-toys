@@ -54,6 +54,9 @@ export function cupRadiusAt(c: Cup, y: number): number {
   return c.rFloor + (c.rTop - c.rFloor) * t
 }
 
+/** How far any part of a charm reaches from its centre, whichever way it is turned. */
+export const reach = (b: Pick<Body, 'rx' | 'ry'>) => Math.hypot(b.rx, b.ry)
+
 /** Keeps a charm inside its container (moves it only); returns true if it touched the floor or a wall. */
 function contain(b: Body, box: Container): boolean {
   if (box.kind === 'cup') {
@@ -71,7 +74,8 @@ function contain(b: Body, box: Container): boolean {
     const dx = b.p[0] - box.x
     const dz = b.p[2] - box.z
     const d = Math.hypot(dx, dz)
-    const max = Math.max(0, cupRadiusAt(box, b.p[1]) - b.rx)
+    // Its whole bounding sphere inside the wall, as a tilted charm reaches further than its half-width.
+    const max = Math.max(0, cupRadiusAt(box, b.p[1]) - reach(b))
     if (d > max && d > 1e-9) {
       b.p[0] = box.x + (dx / d) * max
       b.p[2] = box.z + (dz / d) * max
@@ -79,14 +83,13 @@ function contain(b: Body, box: Container): boolean {
     }
     return hit
   }
-  // Globe: an ellipsoid charm against the inside of a sphere; its reach towards the glass blends
-  // from its half-width (sideways) to its half-height (straight down).
+  // Globe: a charm against the inside of a sphere, kept in by its whole bounding sphere: a flat
+  // charm can lie at any slant against the curved glass, and no part of it may poke through.
   const dx = b.p[0] - box.x
   const dy = b.p[1] - box.y
   const dz = b.p[2] - box.z
   const d = Math.hypot(dx, dy, dz)
-  const fy = d > 1e-9 ? Math.abs(dy) / d : 1
-  const max = box.r - (b.rx * (1 - fy) + b.ry * fy)
+  const max = box.r - reach(b)
   let hit = false
   if (d > max && d > 1e-9) {
     b.p[0] = box.x + (dx / d) * max
