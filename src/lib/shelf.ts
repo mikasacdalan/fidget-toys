@@ -34,19 +34,20 @@ export function shelfLayout(aspect: number): ShelfLayout {
       floor: { hx: (trayW / 2) * scale - 0.12, hz: (trayD / 2) * scale - 0.12, r: 0.12 },
     }
   }
-  const scale = 1.5
+  const scale = 1.38
   const trayW = 2.5
-  const trayD = 3.15
+  const trayD = 3.98
   return {
     scale,
     trayW,
     trayD,
-    // The back row stands well back, so the front globes do not hide its knobs and cups.
+    // The back row stands well back, so seen from above each back cup is clear of the front
+    // globe, with board showing between them. The tray's margins round the four are even.
     spots: [
-      [-0.6, -1.05],
-      [0.6, -1.05],
-      [-0.6, 0.68],
-      [0.6, 0.68],
+      [-0.6, -1.17],
+      [0.6, -1.17],
+      [-0.6, 1.17],
+      [0.6, 1.17],
     ],
     floor: { hx: (trayW / 2) * scale - 0.12, hz: (trayD / 2) * scale - 0.12, r: 0.12 },
   }

@@ -33,6 +33,27 @@ const CUP_FLOOR_R = 0.2
 const CUP_TOP_R = 0.25
 const CUP_H = 0.22
 const CUP_Z = 0.36
+
+/** A soft round contact shadow: dark in the middle, fading smoothly to nothing at the rim. */
+const SOFT_SHADOW = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+function softShadowTexture(): THREE.Texture | null {
+  if (typeof document === 'undefined') return null
+  const size = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+  for (let k = 0; k <= 8; k++) {
+    const t = k / 8
+    // A smooth falloff, so there is no visible edge.
+    g.addColorStop(t, `rgba(70,52,40,${(Math.pow(1 - t, 2.2) * (3 - 2 * (1 - t)) * 0.5).toFixed(3)})`)
+  }
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, size, size)
+  return new THREE.CanvasTexture(canvas)
+}
+const SOFT_SHADOW_MATERIAL = new THREE.MeshBasicMaterial({ map: softShadowTexture(), transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false })
 const KNOB_Y = 0.45
 /** The chute's mouth: on the front of the base under the knob, just above the cup's lip. */
 const CHUTE_Y = 0.26
@@ -332,13 +353,16 @@ function Dispenser({ kind, index, inCup, spot, hold }: { kind: CharmKind; index:
       <mesh position={[0, 0.7, 0.05]} visible={false} onPointerDown={onDown} onPointerOver={onOver} onPointerOut={onOut}>
         <cylinderGeometry args={[0.5, 0.5, 1.45, 12]} />
       </mesh>
-      <mesh geometry={BASE_GEOMETRY} material={BODY} position={[0, 0, BASE_Z]} raycast={NO_RAYCAST} castShadow />
+      {/* Soft baked contact shadows on the board, like diffuse daylight, instead of the key light's hard ones. */}
+      <mesh geometry={SOFT_SHADOW} material={SOFT_SHADOW_MATERIAL} position={[0.04, 0.002, BASE_Z + 0.05]} scale={[BASE_R * 2.7, 1, BASE_R * 2.7]} raycast={NO_RAYCAST} renderOrder={1} />
+      <mesh geometry={SOFT_SHADOW} material={SOFT_SHADOW_MATERIAL} position={[0.03, 0.002, CUP_Z + 0.04]} scale={[CUP_TOP_R * 2.6, 1, CUP_TOP_R * 2.6]} raycast={NO_RAYCAST} renderOrder={1} />
+      <mesh geometry={BASE_GEOMETRY} material={BODY} position={[0, 0, BASE_Z]} raycast={NO_RAYCAST} />
       <instancedMesh ref={globeMesh} args={[CHARM_GEOMETRY[kind], CHARM_MATERIAL[kind], IN_GLOBE_MAX]} raycast={NO_RAYCAST} frustumCulled={false} />
       <mesh geometry={GLOBE_GEOMETRY} material={GLASS} position={[0, GLOBE_Y, BASE_Z]} raycast={NO_RAYCAST} renderOrder={2} />
       <mesh geometry={LID_GEOMETRY} material={BODY} position={[0, GLOBE_Y + GLOBE_R + 0.015, BASE_Z]} raycast={NO_RAYCAST} />
-      <mesh ref={knob} geometry={KNOB_GEOMETRY} material={KNOB} position={[0, KNOB_Y, BASE_Z + BASE_R * 0.92 + 0.03]} raycast={NO_RAYCAST} castShadow />
+      <mesh ref={knob} geometry={KNOB_GEOMETRY} material={KNOB} position={[0, KNOB_Y, BASE_Z + BASE_R * 0.92 + 0.03]} raycast={NO_RAYCAST} />
       {/* The chute: a short spout under the knob, with a dark mouth the charms come out of. */}
-      <RoundedBox args={[0.2, 0.09, 0.1]} radius={0.03} position={[0, CHUTE_Y, CHUTE_Z - 0.04]} material={CHUTE_MATERIAL} raycast={NO_RAYCAST} castShadow />
+      <RoundedBox args={[0.2, 0.09, 0.1]} radius={0.03} position={[0, CHUTE_Y, CHUTE_Z - 0.04]} material={CHUTE_MATERIAL} raycast={NO_RAYCAST} />
       <mesh position={[0, CHUTE_Y, CHUTE_Z + 0.012]} material={MOUTH_MATERIAL} raycast={NO_RAYCAST}>
         <planeGeometry args={[0.13, 0.045]} />
       </mesh>
@@ -453,7 +477,7 @@ export function Dispensers() {
   // A little bigger than life, so the shelf fills the view like the other toys.
   return (
     <group scale={layout.scale}>
-      <RoundedBox args={[layout.trayW, TRAY_TOP, layout.trayD]} radius={0.035} smoothness={3} position={[0, TRAY_TOP / 2, 0]} material={TRAY_MATERIAL} raycast={NO_RAYCAST} castShadow receiveShadow />
+      <RoundedBox args={[layout.trayW, TRAY_TOP, layout.trayD]} radius={0.035} smoothness={3} position={[0, TRAY_TOP / 2, 0]} material={TRAY_MATERIAL} raycast={NO_RAYCAST} castShadow />
       {CHARM_KINDS.map((kind, i) => (
         <Dispenser key={kind} kind={kind} index={i} spot={layout.spots[i]} inCup={counts[i]} hold={hold} />
       ))}

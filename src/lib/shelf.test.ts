@@ -24,4 +24,14 @@ describe('shelf layout', () => {
       expect(l.trayW * l.scale).toBeLessThanOrEqual(Math.max(5.5, 5 * aspect))
     }
   })
+
+  it('two rows leave clear board between a back cup and the front globe, with even margins', () => {
+    const l = shelfLayout(375 / 812)
+    const backCupFront = l.spots[0][1] + 0.61
+    const frontGlobeBack = l.spots[2][1] - 0.6
+    expect(frontGlobeBack - backCupFront).toBeGreaterThan(1)
+    const front = l.trayD / 2 - (l.spots[2][1] + 0.61)
+    const back = l.spots[0][1] - 0.6 + l.trayD / 2
+    expect(Math.abs(front - back)).toBeLessThan(0.05)
+  })
 })
