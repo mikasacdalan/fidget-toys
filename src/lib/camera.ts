@@ -38,7 +38,8 @@ export const isCompact = (width = windowWidth()) => width < COMPACT_MAX_W
  */
 export function uiMargins(toy: 'slime' | 'popit' | 'spinner', width = windowWidth()): { top: number; bottom: number } {
   if (!isCompact(width)) return { top: 56, bottom: 100 }
-  return { top: 104, bottom: { slime: 204, popit: 150, spinner: 140 }[toy] }
+  // The slime's step row sits under the header on a phone, so it leaves the slime more room at the top.
+  return { top: { slime: 150, popit: 104, spinner: 104 }[toy], bottom: { slime: 204, popit: 150, spinner: 140 }[toy] }
 }
 
 /**
@@ -50,8 +51,16 @@ export const STAGE = {
   fitH: 4.0,
   /** Width to fit. The pop-it leaves room at its sides for the shape chevrons. */
   fitW: { slime: 5.0, popit: 5.6, spinner: 5.0 },
-  get uiTop() {
-    return uiMargins('slime').top
+  uiTop: {
+    get slime() {
+      return uiMargins('slime').top
+    },
+    get popit() {
+      return uiMargins('popit').top
+    },
+    get spinner() {
+      return uiMargins('spinner').top
+    },
   },
   uiBottom: {
     get slime() {
@@ -71,7 +80,7 @@ export const STAGE = {
  * height and its half width, in pixels. Matches the stage's framing.
  */
 export function toyOnScreen(toy: keyof typeof STAGE.fitW, width: number, height: number, halfW: number): { cy: number; halfPx: number } {
-  const { distance, offsetY } = framing(STAGE.fov, width, height, STAGE.uiTop, STAGE.uiBottom[toy], STAGE.fitW[toy], STAGE.fitH)
+  const { distance, offsetY } = framing(STAGE.fov, width, height, STAGE.uiTop[toy], STAGE.uiBottom[toy], STAGE.fitW[toy], STAGE.fitH)
   const visibleH = 2 * distance * Math.tan((STAGE.fov / 2) * (Math.PI / 180))
   return { cy: height / 2 - offsetY, halfPx: (halfW / visibleH) * height }
 }

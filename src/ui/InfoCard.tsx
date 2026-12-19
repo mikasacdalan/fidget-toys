@@ -27,12 +27,11 @@ function SlimeCard() {
   const send = useBuild((s) => s.send)
   const next = (label: string) => (
     <>
-      <kbd className="key-hint" aria-hidden="true">
-        Enter
-      </kbd>
       <button
         type="button"
-        className="card-btn"
+        className="card-btn card-btn--primary"
+        title="Enter"
+        aria-keyshortcuts="Enter"
         disabled={!canAdvance(build)}
         onClick={(e) => {
           send({ type: 'next' })

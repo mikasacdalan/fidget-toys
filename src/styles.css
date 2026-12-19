@@ -180,6 +180,10 @@ button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; bor
 }
 .card-btn:hover:not(:disabled) { background: rgba(59, 58, 54, 0.06); }
 .card-btn:disabled { opacity: 0.35; cursor: default; }
+/* The step's one way on: a solid pill once it can be used, a quiet outline until then. */
+.card-btn--primary:not(:disabled) { background: var(--ink); border-color: var(--ink); color: #f7f5f0; }
+.card-btn--primary:hover:not(:disabled) { background: var(--ink); opacity: 0.88; }
+.card-btn--primary:disabled { opacity: 1; color: var(--ink-soft); border-color: rgba(59, 58, 54, 0.18); }
 .cup-count { font-variant-numeric: tabular-nums; }
 .card .swatches { margin: -6px 0 -4px -11px; }
 

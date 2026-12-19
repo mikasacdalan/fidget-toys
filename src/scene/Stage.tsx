@@ -22,7 +22,7 @@ function CameraRig({ toy }: { toy: Toy }) {
   const size = useThree((s) => s.size)
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {
-    const { distance: d, offsetY } = framing(camera.fov, size.width, size.height, STAGE.uiTop, STAGE.uiBottom[toy], STAGE.fitW[toy], STAGE.fitH)
+    const { distance: d, offsetY } = framing(camera.fov, size.width, size.height, STAGE.uiTop[toy], STAGE.uiBottom[toy], STAGE.fitW[toy], STAGE.fitH)
     camera.position.set(0, LOOK_AT.y + Math.sin(ELEVATION) * d, Math.cos(ELEVATION) * d)
     camera.lookAt(LOOK_AT)
     camera.setViewOffset(size.width, size.height, 0, offsetY, size.width, size.height)
