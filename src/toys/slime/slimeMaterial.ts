@@ -14,9 +14,9 @@ export type SlimeUniforms = {
   uCrunch: { value: number }
 }
 
-/** The heightfield as a texture that shares the field's own buffer: set needsUpdate after changes. */
+/** The drawn heightfield (field.shown) as a texture sharing its buffer: set needsUpdate after syncShown. */
 export function createFieldTexture(field: JellyField): THREE.DataTexture {
-  const t = new THREE.DataTexture(field.h, field.n, field.n, THREE.RedFormat, THREE.FloatType)
+  const t = new THREE.DataTexture(field.shown, field.n, field.n, THREE.RedFormat, THREE.FloatType)
   // Sampled by hand (texelFetch, bilinear in the shader), so float textures need no linear
   // filtering support: the nearest filter here never shows as steps.
   t.minFilter = THREE.NearestFilter
@@ -153,6 +153,9 @@ export function createSlimeMaterial(uniforms: SlimeUniforms, p: SlimeParams): TH
     clearcoat: p.clearcoat,
     clearcoatRoughness: p.clearcoatRoughness,
     transmission: p.transmission,
+    sheen: p.sheen,
+    sheenRoughness: 0.6,
+    sheenColor: new THREE.Color('#fff6ea'),
     thickness: 1.2,
     ior: 1.37,
     attenuationColor: new THREE.Color(JELLY_ATTENUATION),

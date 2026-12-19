@@ -1,16 +1,21 @@
-import type { SoundName } from '../audio/soundNames'
+import type { LoopName, SoundName } from '../audio/soundNames'
+import type { LoopVoice } from './dragSound'
 
-export const SLIME_TEXTURES = ['glossy', 'butter', 'crunchy'] as const
+export const SLIME_TEXTURES = ['butter', 'clear', 'crunchy'] as const
 export type SlimeTexture = (typeof SLIME_TEXTURES)[number]
 
 export type SlimeParams = {
   label: string
+  /** A few quiet words on how it feels, shown under the name on the material step. */
+  note: string
   /** Swatch and base colour. */
   color: string
   roughness: number
   clearcoat: number
   /** Roughness of the clear top coat: low gives crisp, glassy highlights. */
   clearcoatRoughness: number
+  /** Soft velvety sheen (0..1): butter's creamy look. */
+  sheen: number
   /** 1 = clear, see-through jelly; 0 = opaque. */
   transmission: number
   /** 0 = smooth, 1 = foam-bead bumps. */
@@ -23,16 +28,48 @@ export type SlimeParams = {
   sinkTime: number
   /** How much more of the pushed-out slime a moving finger shoves ahead of it than to the sides. */
   ahead: number
-  sounds: { press: SoundName[]; release: SoundName[]; drag: SoundName[] }
+  sounds: {
+    press: SoundName[]
+    release: SoundName[]
+    /** The seamless loop held while dragging, and how it follows the finger's speed. */
+    drag: LoopName
+    voice: LoopVoice
+    /** Air-bubble pops (or bead crackles) that ride on the drag now and then. */
+    pops: SoundName[]
+  }
 }
 
 export const SLIME: Record<SlimeTexture, SlimeParams> = {
-  glossy: {
+  butter: {
+    label: 'Butter',
+    note: 'soft and spreadable',
+    color: '#f1d8b2',
+    roughness: 0.82,
+    clearcoat: 0,
+    clearcoatRoughness: 0.4,
+    sheen: 0.45,
+    transmission: 0,
+    crunch: 0,
+    finger: 0.3,
+    maxDepth: 0.45,
+    sinkTime: 1.5,
+    ahead: 1.1,
+    sounds: {
+      press: ['squish-butter-1', 'squish-butter-2'],
+      release: ['release-butter'],
+      drag: 'drag-butter',
+      voice: { gain: 0.4, rateSlow: 0.8, rateFast: 1, popsPerS: 0 },
+      pops: [],
+    },
+  },
+  clear: {
     label: 'Clear',
+    note: 'glassy, slow jelly',
     color: '#9fe3ef',
     roughness: 0.03,
     clearcoat: 1,
     clearcoatRoughness: 0.02,
+    sheen: 0,
     transmission: 1,
     crunch: 0,
     finger: 0.27,
@@ -42,29 +79,19 @@ export const SLIME: Record<SlimeTexture, SlimeParams> = {
     sounds: {
       press: ['squish-glossy-1', 'squish-glossy-2'],
       release: ['release-glossy'],
-      drag: ['click-glossy-1', 'click-glossy-2', 'click-glossy-3'],
+      drag: 'drag-glossy',
+      voice: { gain: 0.55, rateSlow: 0.85, rateFast: 1.1, popsPerS: 1.2 },
+      pops: ['click-glossy-1', 'click-glossy-2', 'click-glossy-3'],
     },
   },
-  butter: {
-    label: 'Butter',
-    color: '#f0dcbd',
-    roughness: 0.82,
-    clearcoat: 0,
-    clearcoatRoughness: 0.4,
-    transmission: 0,
-    crunch: 0,
-    finger: 0.3,
-    maxDepth: 0.45,
-    sinkTime: 1.5,
-    ahead: 1.1,
-    sounds: { press: ['squish-butter-1', 'squish-butter-2'], release: ['release-butter'], drag: [] },
-  },
   crunchy: {
-    label: 'Cloud',
+    label: 'Crunchy',
+    note: 'packed with foam beads',
     color: '#f5b0c8',
     roughness: 0.5,
     clearcoat: 0.25,
     clearcoatRoughness: 0.3,
+    sheen: 0,
     transmission: 0,
     crunch: 1,
     finger: 0.25,
@@ -74,7 +101,15 @@ export const SLIME: Record<SlimeTexture, SlimeParams> = {
     sounds: {
       press: ['crunch-1', 'crunch-2', 'crunch-3'],
       release: [],
-      drag: ['crunch-1', 'crunch-2', 'crunch-3'],
+      drag: 'drag-crunchy',
+      voice: { gain: 0.5, rateSlow: 0.9, rateFast: 1.1, popsPerS: 0.8 },
+      pops: ['crunch-1', 'crunch-2', 'crunch-3'],
     },
   },
+}
+
+/** Reads a base from storage: the old name for clear ('glossy') still counts. */
+export function parseTexture(v: unknown): SlimeTexture | null {
+  if (v === 'glossy') return 'clear'
+  return (SLIME_TEXTURES as readonly unknown[]).includes(v) ? (v as SlimeTexture) : null
 }

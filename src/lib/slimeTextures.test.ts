@@ -1,33 +1,40 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { SOUND_NAMES } from '../audio/soundNames'
+import { LOOP_NAMES, SOUND_NAMES } from '../audio/soundNames'
 import { SLIME, SLIME_TEXTURES } from './slimeTextures'
 
 describe('slime textures', () => {
-  it('has glossy, butter and crunchy in that order', () => {
-    expect(SLIME_TEXTURES).toEqual(['glossy', 'butter', 'crunchy'])
+  it('has butter, clear and crunchy in that order', () => {
+    expect(SLIME_TEXTURES).toEqual(['butter', 'clear', 'crunchy'])
+    expect(SLIME_TEXTURES.map((t) => SLIME[t].label)).toEqual(['Butter', 'Clear', 'Crunchy'])
   })
 
   it('crunchy is the firmest (shallowest, quickest to sink) and the only crunchy one', () => {
-    expect(SLIME.crunchy.maxDepth).toBeLessThan(SLIME.glossy.maxDepth)
+    expect(SLIME.crunchy.maxDepth).toBeLessThan(SLIME.clear.maxDepth)
     expect(SLIME.crunchy.maxDepth).toBeLessThan(SLIME.butter.maxDepth)
     expect(SLIME.crunchy.sinkTime).toBeLessThan(SLIME.butter.sinkTime)
     expect(SLIME.crunchy.crunch).toBe(1)
-    expect(SLIME.glossy.crunch).toBe(0)
+    expect(SLIME.clear.crunch).toBe(0)
     expect(SLIME.butter.crunch).toBe(0)
   })
 
-  it('glossy clicks and crunchy crackles while dragging, butter stays quiet', () => {
-    expect(SLIME.glossy.sounds.drag.length).toBeGreaterThan(0)
-    expect(SLIME.crunchy.sounds.drag.length).toBeGreaterThan(0)
-    expect(SLIME.butter.sounds.drag).toEqual([])
+  it('each base drags with its own loop; clear and crunchy add pops now and then, butter none', () => {
+    expect(new Set(SLIME_TEXTURES.map((t) => SLIME[t].sounds.drag)).size).toBe(3)
+    for (const t of SLIME_TEXTURES) expect(LOOP_NAMES).toContain(SLIME[t].sounds.drag)
+    expect(SLIME.clear.sounds.pops.length).toBeGreaterThan(0)
+    expect(SLIME.crunchy.sounds.pops.length).toBeGreaterThan(0)
+    expect(SLIME.butter.sounds.pops).toEqual([])
+    expect(SLIME.butter.sounds.voice.popsPerS).toBe(0)
+    // Pops stay occasional.
+    for (const t of SLIME_TEXTURES) expect(SLIME[t].sounds.voice.popsPerS).toBeLessThanOrEqual(2)
   })
 
   it('every texture has a press sound, and every sound name exists', () => {
     for (const t of SLIME_TEXTURES) {
       expect(SLIME[t].sounds.press.length).toBeGreaterThan(0)
-      for (const kind of ['press', 'release', 'drag'] as const) {
-        for (const s of SLIME[t].sounds[kind]) {
+      const { press, release, drag, pops } = SLIME[t].sounds
+      for (const kind of [press, release, [drag], pops]) {
+        for (const s of kind) {
           expect(SOUND_NAMES).toContain(s)
           expect(existsSync(`public/sounds/${s}.wav`)).toBe(true)
         }
@@ -35,13 +42,13 @@ describe('slime textures', () => {
     }
   })
 
-  it('glossy is clear, glassy jelly; butter and crunchy are opaque', () => {
-    expect(SLIME.glossy.transmission).toBeGreaterThanOrEqual(0.9)
-    expect(SLIME.glossy.color).toBe('#9fe3ef')
+  it('clear is see-through, glassy jelly; butter and crunchy are opaque', () => {
+    expect(SLIME.clear.transmission).toBeGreaterThanOrEqual(0.9)
+    expect(SLIME.clear.color).toBe('#9fe3ef')
     expect(SLIME.butter.transmission).toBe(0)
     expect(SLIME.crunchy.transmission).toBe(0)
-    expect(SLIME.glossy.clearcoat).toBe(1)
-    expect(SLIME.glossy.roughness).toBeLessThan(SLIME.crunchy.roughness)
+    expect(SLIME.clear.clearcoat).toBe(1)
+    expect(SLIME.clear.roughness).toBeLessThan(SLIME.crunchy.roughness)
     expect(SLIME.crunchy.roughness).toBeLessThan(SLIME.butter.roughness)
   })
 
