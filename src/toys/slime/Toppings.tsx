@@ -23,7 +23,7 @@ import { tubeIndices, TUBE_SIDES, writeTube } from '../../lib/syrupTube'
 import { play, playAny } from '../../audio/sounds'
 import { useBuild } from '../../state/build'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { CHARM_GEOMETRY, CHARM_MATERIAL, NO_RAYCAST } from './charms'
+import { CHARM_GEOMETRY, charmMaterialFor, NO_RAYCAST } from './charms'
 
 /*
   Glitter, syrup drizzle and charms on the slime. They all ride the jelly's heightfield: whenever
@@ -389,10 +389,9 @@ export function Toppings({ field, fieldVersion }: { field: JellyField; fieldVers
             charmMeshes.current[i] = m
           }}
           geometry={CHARM_GEOMETRY[c.kind]}
-          material={CHARM_MATERIAL[c.kind]}
+          material={charmMaterialFor(c.kind, build.placed.slice(0, i).filter((p) => p.kind === c.kind).length)}
           scale={CHARM_SCALE}
           raycast={NO_RAYCAST}
-          castShadow
         />
       ))}
       <group ref={tube} visible={false}>

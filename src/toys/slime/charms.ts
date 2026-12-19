@@ -1,18 +1,11 @@
 import * as THREE from 'three'
-import { CHARM_KINDS, CHARM_META, type CharmKind } from '../../lib/diySlime'
+import { CHARM_KINDS, type CharmKind } from '../../lib/diySlime'
+import { CHARM_TONES, charmToneIndex, circleOutline, citrusColors, heartOutline, pillow, starOutline, type Pillow } from '../../lib/charmShapes'
 
 /*
-  Small resin charms, low-poly and shared by every scene: in the dispenser globes, in the cups and
+  Small, soft resin charms, low-poly with smooth normals, shared by every scene: in the dispenser globes, in the cups and
   on the slime. Each lies flat in the xz plane, centred on the origin, about 0.18 across.
 */
-
-function flat(shape: THREE.Shape, depth: number, bevel: number): THREE.BufferGeometry {
-  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 6 })
-  g.rotateX(-Math.PI / 2)
-  g.center()
-  g.computeVertexNormals()
-  return g
-}
 
 /** A soft five-point star. Also the dispenser knob, at a bigger size. */
 export function starShape(outer: number, inner: number): THREE.Shape {
@@ -27,61 +20,114 @@ export function starShape(outer: number, inner: number): THREE.Shape {
   return s
 }
 
-function heartShape(size: number): THREE.Shape {
-  const s = new THREE.Shape()
-  const k = size
-  s.moveTo(0, -0.9 * k)
-  s.bezierCurveTo(-0.55 * k, -0.4 * k, -1.0 * k, 0.05 * k, -0.85 * k, 0.5 * k)
-  s.bezierCurveTo(-0.7 * k, 0.95 * k, -0.15 * k, 0.95 * k, 0, 0.55 * k)
-  s.bezierCurveTo(0.15 * k, 0.95 * k, 0.7 * k, 0.95 * k, 0.85 * k, 0.5 * k)
-  s.bezierCurveTo(1.0 * k, 0.05 * k, 0.55 * k, -0.4 * k, 0, -0.9 * k)
-  return s
+/** Geometry from a puffy pillow (see charmShapes), with smooth normals and optional vertex colours. */
+function pillowGeometry(p: Pillow, colors?: Float32Array): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(p.positions, 3))
+  if (colors) {
+    // The colours are picked in sRGB; vertex colours are linear.
+    const c = new THREE.Color()
+    for (let i = 0; i < colors.length; i += 3) {
+      c.setRGB(colors[i], colors[i + 1], colors[i + 2], THREE.SRGBColorSpace)
+      colors[i] = c.r
+      colors[i + 1] = c.g
+      colors[i + 2] = c.b
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  }
+  g.setIndex(new THREE.BufferAttribute(p.index, 1))
+  g.center()
+  g.computeVertexNormals()
+  return g
 }
 
-/** A citrus slice: a thin disc with a slightly domed face. */
-function fruitGeometry(): THREE.BufferGeometry {
-  const pts = [
-    new THREE.Vector2(0, -0.018),
-    new THREE.Vector2(0.078, -0.018),
-    new THREE.Vector2(0.085, -0.008),
-    new THREE.Vector2(0.085, 0.01),
-    new THREE.Vector2(0.075, 0.019),
-    new THREE.Vector2(0.04, 0.024),
-    new THREE.Vector2(0, 0.025),
-  ]
-  return new THREE.LatheGeometry(pts, 14)
-}
+const FRUIT = pillow(circleOutline(0.085, 96), 0.013, 0.01, 10)
 
 export const CHARM_GEOMETRY: Record<CharmKind, THREE.BufferGeometry> = {
-  star: flat(starShape(0.085, 0.042), 0.026, 0.01),
-  heart: flat(heartShape(0.08), 0.026, 0.01),
-  fruit: fruitGeometry(),
-  pearl: new THREE.SphereGeometry(0.052, 12, 8),
+  // Soft, puffy resin pieces: domed tops, rounded rims, flatter undersides.
+  star: pillowGeometry(pillow(starOutline(0.088, 0.054), 0.021, 0.012)),
+  heart: pillowGeometry(pillow(heartOutline(0.08), 0.02, 0.012)),
+  // A thin orange slice: rind, pith and segments in vertex colours.
+  fruit: pillowGeometry(FRUIT, citrusColors(FRUIT)),
+  pearl: new THREE.SphereGeometry(0.052, 20, 14),
 }
 
 /** Each charm's half-width (x, z) and half-height (y) lying flat, at its base size. */
 export const CHARM_SIZE: Record<CharmKind, { rx: number; ry: number }> = {
-  star: { rx: 0.085, ry: 0.023 },
-  heart: { rx: 0.075, ry: 0.023 },
-  fruit: { rx: 0.085, ry: 0.025 },
+  star: { rx: 0.085, ry: 0.016 },
+  heart: { rx: 0.075, ry: 0.016 },
+  fruit: { rx: 0.085, ry: 0.012 },
   pearl: { rx: 0.052, ry: 0.052 },
 }
 
+/** A soft lighter sheen at grazing angles, so the edges read as glossy resin rather than paint. */
+const RIM = new THREE.Color('#fff6ee')
+
+function charmMaterial(k: CharmKind): THREE.MeshPhysicalMaterial {
+  // Drawn in the transparent pass (still fully opaque), so the clear jelly's see-through pass does
+  // not pick them up and show a refracted double of every charm sitting on it.
+  const shared = { transparent: true, envMapIntensity: 1.15 }
+  if (k === 'pearl') {
+    // A glossy pearl bead: pale, with a soft rainbow sheen.
+    return new THREE.MeshPhysicalMaterial({
+      ...shared,
+      color: '#faf5ee',
+      // A faint glow of its own: light seems to pass a little way into the nacre, so the shaded side is not grey.
+      emissive: '#3b342c',
+      roughness: 0.12,
+      envMapIntensity: 1.6,
+      clearcoat: 1,
+      clearcoatRoughness: 0.08,
+      iridescence: 0.75,
+      iridescenceIOR: 1.35,
+      sheen: 0.5,
+      sheenRoughness: 0.4,
+      sheenColor: new THREE.Color('#f7e6f0'),
+    })
+  }
+  // Glossy candy resin: a bright clear coat over a smooth, slightly glowing body (as if light got a
+  // little way in), coloured per charm (see charmTone). Fruit slices take their vertex colours.
+  return new THREE.MeshPhysicalMaterial({
+    ...shared,
+    color: '#ffffff',
+    emissive: k === 'fruit' ? '#2c1f15' : '#262222',
+    vertexColors: k === 'fruit',
+    roughness: k === 'fruit' ? 0.32 : 0.2,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
+    specularIntensity: 1,
+    sheen: 0.25,
+    sheenRoughness: 0.45,
+    sheenColor: RIM,
+    envMapIntensity: 1.35,
+  })
+}
+
+/** One material per kind, drawn white: instanced charms are coloured per instance (setColorAt). */
 export const CHARM_MATERIAL: Record<CharmKind, THREE.MeshPhysicalMaterial> = Object.fromEntries(
-  CHARM_KINDS.map((k) => [
-    k,
-    new THREE.MeshPhysicalMaterial({
-      color: CHARM_META[k].color,
-      roughness: k === 'pearl' ? 0.22 : 0.38,
-      clearcoat: 0.8,
-      clearcoatRoughness: 0.2,
-      sheen: k === 'pearl' ? 0.6 : 0,
-      sheenColor: new THREE.Color('#f6e8ef'),
-      // Drawn in the transparent pass (still fully opaque), so the clear jelly's see-through pass
-      // does not pick them up and show a refracted double of every charm sitting on it.
-      transparent: true,
-    }),
-  ]),
+  CHARM_KINDS.map((k) => [k, charmMaterial(k)]),
 ) as Record<CharmKind, THREE.MeshPhysicalMaterial>
+
+/** Every charm tone as a colour, by kind (see CHARM_TONES). */
+export const CHARM_TONE_COLORS: Record<CharmKind, THREE.Color[]> = Object.fromEntries(
+  CHARM_KINDS.map((k) => [k, CHARM_TONES[k].map((c) => new THREE.Color(c))]),
+) as Record<CharmKind, THREE.Color[]>
+
+/** The colour of the `n`-th charm of a kind to be dispensed (it keeps it everywhere). */
+export const charmTone = (kind: CharmKind, n: number) => CHARM_TONE_COLORS[kind][charmToneIndex(kind, n)]
+
+const toned = new Map<string, THREE.MeshPhysicalMaterial>()
+/** A single (not instanced) charm's material in its tone: one per kind and tone, shared. */
+export function charmMaterialFor(kind: CharmKind, n: number): THREE.MeshPhysicalMaterial {
+  const t = charmToneIndex(kind, n)
+  const key = `${kind}:${t}`
+  let m = toned.get(key)
+  if (!m) {
+    m = CHARM_MATERIAL[kind].clone()
+    m.color.copy(CHARM_TONE_COLORS[kind][t])
+    toned.set(key, m)
+  }
+  return m
+}
 
 export const NO_RAYCAST = () => null

@@ -102,7 +102,8 @@ export function Stage({ toy, floor, children }: { toy: Toy; floor: Floor; childr
       <CameraRig toy={toy} />
       {/* The rug, baked once and drawn behind everything (see-through materials sample it). */}
       <Backdrop toy={toy} floor={floor} />
-      <ambientLight intensity={0.3} />
+      {/* A soft fill, so crevices between small pieces never go near-black. */}
+      <ambientLight intensity={0.42} />
       {/* Key light. Only meshes that opt in cast or receive its shadow; a wide filter radius keeps the edges soft. */}
       <directionalLight
         position={[-1.5, 7, -2]}
@@ -110,7 +111,7 @@ export function Stage({ toy, floor, children }: { toy: Toy; floor: Floor; childr
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-radius={8}
-        shadow-intensity={0.75}
+        shadow-intensity={0.6}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
         shadow-camera-left={-3}

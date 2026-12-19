@@ -10,7 +10,7 @@ import { play, playAny } from '../../audio/sounds'
 import { useBuild } from '../../state/build'
 import { useLive } from '../../state/live'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { CHARM_GEOMETRY, CHARM_MATERIAL, CHARM_SIZE, NO_RAYCAST, starShape } from './charms'
+import { CHARM_GEOMETRY, CHARM_MATERIAL, CHARM_SIZE, charmTone, NO_RAYCAST, starShape } from './charms'
 
 /*
   Step 1: a short shelf of gumball-style charm dispensers on the rug, one charm type each. The
@@ -83,7 +83,8 @@ const CUP_GEOMETRY = (() => {
 // Warm, muted clay bodies on an oat tray: clearly apart from the white fur, still quiet.
 const BODY = new THREE.MeshPhysicalMaterial({ color: '#cfa995', roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.35 })
 const KNOB = new THREE.MeshPhysicalMaterial({ color: '#f2e8dc', roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.4 })
-const GLASS = new THREE.MeshPhysicalMaterial({ color: '#f3f9f9', roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.2, depthWrite: false, envMapIntensity: 1.4 })
+// Glass: nearly clear, with the studio's softboxes reflected in it (no refraction) so it reads as glass.
+const GLASS = new THREE.MeshPhysicalMaterial({ color: '#f3f9f9', roughness: 0.03, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 1, transparent: true, opacity: 0.16, depthWrite: false, envMapIntensity: 2.4 })
 const CUP_MATERIAL = new THREE.MeshPhysicalMaterial({ color: '#f3f9f9', roughness: 0.12, clearcoat: 0.8, transparent: true, opacity: 0.28, depthWrite: false })
 const CHUTE_MATERIAL = new THREE.MeshStandardMaterial({ color: '#b98f7c', roughness: 0.6 })
 const MOUTH_MATERIAL = new THREE.MeshStandardMaterial({ color: '#5e4a40', roughness: 0.9 })
@@ -148,18 +149,27 @@ const _e = new THREE.Euler()
 const _p = new THREE.Vector3()
 const _s = new THREE.Vector3(SCALE, SCALE, SCALE)
 
-function writeInstances(mesh: THREE.InstancedMesh, bodies: Body[], poses: Pose[]) {
+/**
+ * Lays out the charms still there, each in its own tone: `toneOf(k)` gives body k's place in its
+ * kind's sequence of tones (see charmTone), so a charm keeps its colour from the cup to the slime.
+ */
+function writeInstances(mesh: THREE.InstancedMesh, kind: CharmKind, bodies: Body[], poses: Pose[], toneOf: (k: number) => number) {
   let i = 0
   bodies.forEach((b, k) => {
     if (b.gone) return
     const pose = poses[k]
     _q.setFromEuler(_e.set(pose.tiltX + pose.tumble * 1.7, pose.yaw + pose.tumble, pose.tiltZ + pose.tumble * 1.3))
     _m.compose(_p.set(b.p[0], b.p[1], b.p[2]), _q, _s)
+    mesh.setColorAt(i, charmTone(kind, toneOf(k)))
     mesh.setMatrixAt(i++, _m)
   })
   mesh.count = i
   mesh.instanceMatrix.needsUpdate = true
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
 }
+/** The globe's heap is a mix of every tone (offset, so it does not read as the cup's order). */
+const heapTone = (k: number) => k * 7 + 3
+const cupTone = (k: number) => k
 
 /** When a charm landing was last heard (s), across all the dispensers. */
 let lastDropHeard = -Infinity
@@ -283,8 +293,8 @@ function Dispenser({ kind, index, inCup, spot, hold }: { kind: CharmKind; index:
       if (b.asleep) pose.tumble = 0
       moving = true
     })
-    if (globeMesh.current) writeInstances(globeMesh.current, s.globe.bodies, s.globePoses)
-    if (cupMesh.current) writeInstances(cupMesh.current, s.cup.bodies, s.cupPoses)
+    if (globeMesh.current) writeInstances(globeMesh.current, kind, s.globe.bodies, s.globePoses, heapTone)
+    if (cupMesh.current) writeInstances(cupMesh.current, kind, s.cup.bodies, s.cupPoses, cupTone)
     if (moving) state.invalidate()
   })
 
@@ -305,7 +315,7 @@ function Dispenser({ kind, index, inCup, spot, hold }: { kind: CharmKind; index:
         <planeGeometry args={[0.13, 0.045]} />
       </mesh>
       <mesh geometry={CUP_GEOMETRY} material={CUP_MATERIAL} position={[0, 0, CUP_Z]} raycast={NO_RAYCAST} renderOrder={2} />
-      <instancedMesh ref={cupMesh} args={[CHARM_GEOMETRY[kind], CHARM_MATERIAL[kind], MAX_CHARMS]} raycast={NO_RAYCAST} frustumCulled={false} castShadow />
+      <instancedMesh ref={cupMesh} args={[CHARM_GEOMETRY[kind], CHARM_MATERIAL[kind], MAX_CHARMS]} raycast={NO_RAYCAST} frustumCulled={false} />
     </group>
   )
 }

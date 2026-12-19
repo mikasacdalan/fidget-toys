@@ -16,7 +16,7 @@ Status: planned. Nothing built yet.
 
 - **Style:** realistic but calm. Real-looking materials, rounded forms and soft studio lighting with gentle reflections. Detail comes from the materials, not from busy decoration. (Reference: a realistic WebGL candy with see-through cellophane.)
 - **Materials:**
-  - Charms: small, low-poly resin candy shapes with a soft clear coat, in muted butter, dusty rose, apricot and pearl. Glitter is fine, half-metallic flakes in champagne, silver and faint rose; the drizzle a muted strawberry syrup, one smooth glossy stream.
+  - Charms: small, soft, glossy candy-resin pieces (`src/lib/charmShapes.ts`): puffy stars and hearts inflated from their outline (domed top, rounded rim, no bevel lines) in a mix of soft candy colours per dispenser (stars pink, lilac, mint, butter, peach, sky; hearts in pinks, lilac and peach), thin orange slices with rind, pith and segments, and pearly beads with a faint rainbow sheen. A bright clear coat and a faint inner glow, so nothing goes matte or near-black; they cast no shadows onto each other. Each charm keeps its colour from the globe to the cup to the slime. Glitter is fine, half-metallic flakes in champagne, silver and faint rose; the drizzle a muted strawberry syrup, one smooth glossy stream.
   - Slime: built step by step (see Toys), then fills a clear, round, shallow plastic tub (thin, faintly frosted walls with a rolled rim) with a gently domed top.
   - Three bases, clearly different: butter, clear and crunchy.
   - Butter slime: thick, opaque warm cream, matte with a soft velvety sheen, in the same tub.
