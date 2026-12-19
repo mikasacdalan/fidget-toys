@@ -22,26 +22,30 @@ export type ShelfLayout = {
 export function shelfLayout(aspect: number): ShelfLayout {
   if (aspect >= NARROW_ASPECT) {
     const scale = 1.1
+    const trayW = 4.9
+    const trayD = 1.4
     return {
       scale,
-      trayW: 4.9,
-      trayD: 1.05,
-      spots: [-1.8, -0.6, 0.6, 1.8].map((x) => [x, 0]),
-      floor: { hx: 2.35 * scale, hz: 0.42 * scale, r: 0.12 },
+      trayW,
+      trayD,
+      spots: [-1.8, -0.6, 0.6, 1.8].map((x) => [x, -0.05]),
+      floor: { hx: (trayW / 2) * scale - 0.12, hz: (trayD / 2) * scale - 0.12, r: 0.12 },
     }
   }
-  const scale = 1.55
+  const scale = 1.5
+  const trayW = 2.5
+  const trayD = 3.15
   return {
     scale,
-    trayW: 2.5,
-    trayD: 2.95,
+    trayW,
+    trayD,
     // The back row stands well back, so the front globes do not hide its knobs and cups.
     spots: [
-      [-0.6, -1.0],
-      [0.6, -1.0],
-      [-0.6, 0.7],
-      [0.6, 0.7],
+      [-0.6, -1.05],
+      [0.6, -1.05],
+      [-0.6, 0.68],
+      [0.6, 0.68],
     ],
-    floor: { hx: 1.15 * scale, hz: 1.37 * scale, r: 0.12 },
+    floor: { hx: (trayW / 2) * scale - 0.12, hz: (trayD / 2) * scale - 0.12, r: 0.12 },
   }
 }

@@ -59,6 +59,14 @@ export const CHARM_GEOMETRY: Record<CharmKind, THREE.BufferGeometry> = {
   pearl: new THREE.SphereGeometry(0.052, 12, 8),
 }
 
+/** Each charm's half-width (x, z) and half-height (y) lying flat, at its base size. */
+export const CHARM_SIZE: Record<CharmKind, { rx: number; ry: number }> = {
+  star: { rx: 0.085, ry: 0.023 },
+  heart: { rx: 0.075, ry: 0.023 },
+  fruit: { rx: 0.085, ry: 0.025 },
+  pearl: { rx: 0.052, ry: 0.052 },
+}
+
 export const CHARM_MATERIAL: Record<CharmKind, THREE.MeshPhysicalMaterial> = Object.fromEntries(
   CHARM_KINDS.map((k) => [
     k,

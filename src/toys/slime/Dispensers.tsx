@@ -2,37 +2,45 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
-import { CHARM_KINDS, dispenseCount, rng, type CharmKind } from '../../lib/diySlime'
+import { CHARM_KINDS, dispenseCount, MAX_CHARMS, rng, type CharmKind } from '../../lib/diySlime'
+import { aimAt, body, settle, stepWorld, wakeAll, type Body, type Cup, type Globe, type World } from '../../lib/charmFall'
 import { shelfLayout } from '../../lib/shelf'
 import { play, playAny } from '../../audio/sounds'
 import { useBuild } from '../../state/build'
 import { useLive } from '../../state/live'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { CHARM_GEOMETRY, CHARM_MATERIAL, NO_RAYCAST, starShape } from './charms'
+import { CHARM_GEOMETRY, CHARM_MATERIAL, CHARM_SIZE, NO_RAYCAST, starShape } from './charms'
 
 /*
-  Step 1: a short shelf of gumball-style charm dispensers on the rug, one charm type each. Tap a
-  dispenser: its star knob turns a notch and three charms drop out of the chute into the little
-  clear cup in front of it.
+  Step 1: a short shelf of gumball-style charm dispensers on the rug, one charm type each. The
+  charms lie in a heap at the bottom of each glass globe. Tap a dispenser: its star knob turns a
+  notch, the lowest charms leave the heap through the bottom (the rest sink down into the gap),
+  and they drop out of the chute under the knob into the clear cup in front, where they fall,
+  bounce a little and settle on each other. The cups hold twelve in all.
 */
 
 const TRAY_TOP = 0.09
 const BASE_R = 0.3
 const BASE_H = 0.5
-const BASE_Z = -0.14
+const BASE_Z = -0.2
 const GLOBE_R = 0.4
-const GLOBE_Y = TRAY_TOP + BASE_H + GLOBE_R - 0.05
-const CUP_R = 0.15
-const CUP_H = 0.2
-const CUP_Z = 0.33
-const KNOB_Y = TRAY_TOP + 0.32
-const CHUTE_Y = TRAY_TOP + 0.13
-const IN_GLOBE = 34
-/** A knob turn takes this long; a dropped charm falls for this long. */
+const GLOBE_Y = BASE_H + GLOBE_R - 0.05
+const CUP_FLOOR_R = 0.2
+const CUP_TOP_R = 0.25
+const CUP_H = 0.22
+const CUP_Z = 0.36
+const KNOB_Y = 0.45
+/** The chute's mouth: on the front of the base under the knob, just above the cup's lip. */
+const CHUTE_Y = 0.26
+const CHUTE_Z = BASE_Z + BASE_R * 0.93 + 0.05
+/** Charms in each globe at the start: more than the cups can ever take from it. */
+const IN_GLOBE = 22
+/** Charms here are drawn this much bigger than their base size, so they read clearly. */
+const SCALE = 1.25
+/** A knob turn takes this long; the dropped charms leave the chute this far apart. */
 const TURN_S = 0.32
-const FALL_S = 0.38
-const FALL_STAGGER_S = 0.08
-
+const DROP_DELAY_S = 0.16
+const DROP_STAGGER_S = 0.14
 
 const BASE_GEOMETRY = (() => {
   const pts: THREE.Vector2[] = [new THREE.Vector2(0, 0)]
@@ -51,7 +59,7 @@ const BASE_GEOMETRY = (() => {
 const GLOBE_GEOMETRY = new THREE.SphereGeometry(GLOBE_R, 40, 24)
 const LID_GEOMETRY = new THREE.CylinderGeometry(0.13, 0.15, 0.09, 28)
 const KNOB_GEOMETRY = (() => {
-  const g = new THREE.ExtrudeGeometry(starShape(0.15, 0.085), { depth: 0.05, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.018, bevelSegments: 3, curveSegments: 4 })
+  const g = new THREE.ExtrudeGeometry(starShape(0.13, 0.075), { depth: 0.05, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.018, bevelSegments: 3, curveSegments: 4 })
   g.center()
   return g
 })()
@@ -59,41 +67,79 @@ const CUP_GEOMETRY = (() => {
   // Open clear cup: outer wall up, a rolled lip, inner wall down to the floor.
   const pts = [
     new THREE.Vector2(0, 0),
-    new THREE.Vector2(CUP_R * 0.82, 0),
-    new THREE.Vector2(CUP_R, CUP_H),
-    new THREE.Vector2(CUP_R - 0.008, CUP_H + 0.008),
-    new THREE.Vector2(CUP_R - 0.016, CUP_H),
-    new THREE.Vector2(CUP_R * 0.82 - 0.012, 0.012),
+    new THREE.Vector2(CUP_FLOOR_R, 0),
+    new THREE.Vector2(CUP_TOP_R, CUP_H),
+    new THREE.Vector2(CUP_TOP_R - 0.008, CUP_H + 0.008),
+    new THREE.Vector2(CUP_TOP_R - 0.016, CUP_H),
+    new THREE.Vector2(CUP_FLOOR_R - 0.012, 0.012),
     new THREE.Vector2(0, 0.012),
   ]
-  return new THREE.LatheGeometry(pts, 32)
+  return new THREE.LatheGeometry(pts, 40)
 })()
 
-const PLASTIC = new THREE.MeshPhysicalMaterial({ color: '#f1eee8', roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.4 })
+// Warm, muted clay bodies on an oat tray: clearly apart from the white fur, still quiet.
+const BODY = new THREE.MeshPhysicalMaterial({ color: '#cfa995', roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.35 })
+const KNOB = new THREE.MeshPhysicalMaterial({ color: '#f2e8dc', roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.4 })
 const GLASS = new THREE.MeshPhysicalMaterial({ color: '#f3f9f9', roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.2, depthWrite: false, envMapIntensity: 1.4 })
 const CUP_MATERIAL = new THREE.MeshPhysicalMaterial({ color: '#f3f9f9', roughness: 0.12, clearcoat: 0.8, transparent: true, opacity: 0.28, depthWrite: false })
-const CHUTE_MATERIAL = new THREE.MeshStandardMaterial({ color: '#d8d2c9', roughness: 0.7 })
-const TRAY_MATERIAL = new THREE.MeshStandardMaterial({ color: '#e2d7c5', roughness: 0.75 })
+const CHUTE_MATERIAL = new THREE.MeshStandardMaterial({ color: '#b98f7c', roughness: 0.6 })
+const MOUTH_MATERIAL = new THREE.MeshStandardMaterial({ color: '#5e4a40', roughness: 0.9 })
+const TRAY_MATERIAL = new THREE.MeshStandardMaterial({ color: '#c8ad8e', roughness: 0.7 })
 
-/** Charms loosely heaped in the lower part of a globe, lowest first. */
-function globeFill(seed: number): THREE.Matrix4[] {
-  const rand = rng(seed)
-  const out: { y: number; m: THREE.Matrix4 }[] = []
-  const e = new THREE.Euler()
-  const q = new THREE.Quaternion()
-  const one = new THREE.Vector3(1, 1, 1)
-  while (out.length < IN_GLOBE) {
-    const x = (rand() * 2 - 1) * (GLOBE_R - 0.08)
-    const y = (rand() * 2 - 1) * (GLOBE_R - 0.08)
-    const z = (rand() * 2 - 1) * (GLOBE_R - 0.08)
-    if (y > 0.12 || Math.hypot(x, y, z) > GLOBE_R - 0.08) continue
-    q.setFromEuler(e.set(rand() * 6.28, rand() * 6.28, rand() * 6.28))
-    out.push({ y, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, one) })
-  }
-  return out.sort((a, b) => a.y - b.y).map((o) => o.m)
+/** Half-sizes of a charm (scaled) as the solver sees it: a little thicker than drawn, for tilt. */
+function halfSize(kind: CharmKind): [number, number] {
+  const s = CHARM_SIZE[kind]
+  return [s.rx * SCALE, s.ry * SCALE + (kind === 'pearl' ? 0 : 0.012)]
 }
 
-type Drop = { born: number; to: THREE.Vector3; rot: number }
+/** A charm's look as it rests: its own turn about the vertical and a slight tilt. */
+type Pose = { yaw: number; tiltX: number; tiltZ: number; tumble: number }
+
+function newPose(rand: () => number, kind: CharmKind): Pose {
+  const tilt = kind === 'pearl' ? 0 : 0.22
+  return { yaw: rand() * Math.PI * 2, tiltX: (rand() - 0.5) * tilt, tiltZ: (rand() - 0.5) * tilt, tumble: 0 }
+}
+
+const GLOBE_BOX: Globe = { kind: 'globe', x: 0, y: GLOBE_Y, z: BASE_Z, r: GLOBE_R - 0.012, floorY: BASE_H }
+const CUP_BOX: Cup = { kind: 'cup', x: 0, z: CUP_Z, floorY: 0.012, topY: CUP_H, rFloor: CUP_FLOOR_R - 0.014, rTop: CUP_TOP_R - 0.02 }
+
+/** A globe's heap, dropped in loosely and settled to rest at the bottom. Same every time per dispenser. */
+function fillGlobe(kind: CharmKind, seed: number): { world: World; poses: Pose[] } {
+  const rand = rng(seed)
+  const [rx, ry] = halfSize(kind)
+  const world: World = { box: GLOBE_BOX, bodies: [] }
+  const poses: Pose[] = []
+  for (let k = 0; k < IN_GLOBE; k++) {
+    const a = rand() * Math.PI * 2
+    const r = Math.sqrt(rand()) * 0.18
+    world.bodies.push(body([Math.cos(a) * r, GLOBE_Y - 0.15 + (k / IN_GLOBE) * 0.4, BASE_Z + Math.sin(a) * r], rx, ry))
+    poses.push(newPose(rand, kind))
+  }
+  settle(world, 8)
+  return { world, poses }
+}
+
+const _m = new THREE.Matrix4()
+const _q = new THREE.Quaternion()
+const _e = new THREE.Euler()
+const _p = new THREE.Vector3()
+const _s = new THREE.Vector3(SCALE, SCALE, SCALE)
+
+function writeInstances(mesh: THREE.InstancedMesh, bodies: Body[], poses: Pose[]) {
+  let i = 0
+  bodies.forEach((b, k) => {
+    if (b.gone) return
+    const pose = poses[k]
+    _q.setFromEuler(_e.set(pose.tiltX + pose.tumble * 1.7, pose.yaw + pose.tumble, pose.tiltZ + pose.tumble * 1.3))
+    _m.compose(_p.set(b.p[0], b.p[1], b.p[2]), _q, _s)
+    mesh.setMatrixAt(i++, _m)
+  })
+  mesh.count = i
+  mesh.instanceMatrix.needsUpdate = true
+}
+
+/** A charm on its way out: leaves the chute at `at` (seconds, performance clock). */
+type Pending = { at: number }
 
 function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: number; inCup: number; spot: [number, number] }) {
   const invalidate = useThree((s) => s.invalidate)
@@ -101,40 +147,59 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
   const send = useBuild((s) => s.send)
   const knob = useRef<THREE.Mesh>(null)
   const turn = useRef({ from: 0, to: 0, t: 1 })
-  const fill = useRef<THREE.InstancedMesh>(null)
-  const matrices = useMemo(() => globeFill(index * 97 + 13), [index])
-  const drops = useRef<Drop[]>([])
-  const cupCharms = useRef<(THREE.Mesh | null)[]>([])
-  const seen = useRef(inCup)
-  const restAt = useMemo(() => {
-    const rand = rng(index * 31 + 5)
-    return Array.from({ length: 12 }, (_, k) => {
-      const a = rand() * Math.PI * 2
-      const r = Math.sqrt(rand()) * (CUP_R * 0.55)
-      return { to: new THREE.Vector3(Math.cos(a) * r, 0.04 + Math.floor(k / 4) * 0.035, CUP_Z + Math.sin(a) * r), rot: rand() * 6.28 }
-    })
-  }, [index])
+  const globeMesh = useRef<THREE.InstancedMesh>(null)
+  const cupMesh = useRef<THREE.InstancedMesh>(null)
+  const sim = useRef<null | { globe: World; globePoses: Pose[]; cup: World; cupPoses: Pose[]; pending: Pending[]; rand: () => number }>(null)
+  const seen = useRef(0)
 
-  useEffect(() => {
-    const m = fill.current
-    if (!m) return
-    matrices.forEach((mat, i) => m.setMatrixAt(i, mat))
-    m.instanceMatrix.needsUpdate = true
-  }, [matrices])
+  /** A fresh, full globe and an empty cup. */
+  const reset = () => {
+    const g = fillGlobe(kind, index * 97 + 13)
+    sim.current = { globe: g.world, globePoses: g.poses, cup: { box: CUP_BOX, bodies: [] }, cupPoses: [], pending: [], rand: rng(index * 31 + 5) }
+    seen.current = 0
+  }
+  if (!sim.current) reset()
 
-  // The globe empties a little as charms come out (the top of the heap sinks).
+  /** Takes the lowest charm out of the heap (out through the bottom) and sends it down the chute. */
+  const takeOne = (startAt: number) => {
+    const s = sim.current!
+    const left = s.globe.bodies.filter((b) => !b.gone)
+    if (left.length > 0) left.reduce((lo, b) => (b.p[1] < lo.p[1] ? b : lo)).gone = true
+    s.pending.push({ at: startAt })
+  }
+
+  /** Puts a charm into the cup's world: at the chute's mouth, aimed at a spot inside the cup. */
+  const launch = () => {
+    const s = sim.current!
+    const [rx, ry] = halfSize(kind)
+    const from: [number, number, number] = [(s.rand() - 0.5) * 0.03, CHUTE_Y, CHUTE_Z]
+    const a = s.rand() * Math.PI * 2
+    const r = Math.sqrt(s.rand()) * 0.09
+    const to: [number, number, number] = [Math.cos(a) * r, CUP_H * 0.45, CUP_Z + Math.sin(a) * r]
+    s.cup.bodies.push(body(from, rx, ry, aimAt(from, to, 0.5)))
+    const pose = newPose(s.rand, kind)
+    pose.tumble = 2 + s.rand() * 2
+    s.cupPoses.push(pose)
+  }
+
+  // New charms in the cup: each leaves the heap now and drops from the chute one after another.
+  // Start over (an emptier cup) refills the globe.
   useEffect(() => {
-    if (fill.current) fill.current.count = Math.max(IN_GLOBE - inCup * 2, 8)
-    // New charms in the cup: each falls from the chute, one after another.
+    if (inCup < seen.current) reset()
     const now = performance.now() / 1000
-    for (let k = seen.current; k < inCup; k++) {
-      drops.current[k] = { born: reduced ? -Infinity : now + (k - seen.current) * FALL_STAGGER_S, ...restAt[k] }
-    }
-    // Start over empties the cups.
-    if (inCup < seen.current) drops.current.length = inCup
+    const s = sim.current!
+    for (let k = seen.current; k < inCup; k++) takeOne(now + DROP_DELAY_S + (k - seen.current) * DROP_STAGGER_S)
     seen.current = inCup
+    wakeAll(s.globe)
+    if (reduced) {
+      for (let k = 0; k < s.pending.length; k++) launch()
+      s.pending = []
+      for (const p of s.cupPoses) p.tumble = 0
+      settle(s.globe)
+      settle(s.cup)
+    }
     invalidate()
-  }, [inCup, restAt, reduced, invalidate])
+  }, [inCup, reduced, invalidate])
 
   const dispense = () => {
     const t = turn.current
@@ -143,7 +208,7 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
     play('knob-click', 0.7)
     const n = dispenseCount(useBuild.getState().build)
     send({ type: 'dispense', kind })
-    if (n > 0) window.setTimeout(() => playAny(['charm-clatter-1', 'charm-clatter-2'], 0.6), reduced ? 0 : 150)
+    if (n > 0) window.setTimeout(() => playAny(['charm-clatter-1', 'charm-clatter-2'], 0.5), reduced ? 0 : (DROP_DELAY_S + 0.35) * 1000)
     invalidate()
   }
   useDispenseKey(index, dispense)
@@ -155,6 +220,7 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
 
   useFrame((state, dt) => {
     let moving = false
+    const s = sim.current!
     const t = turn.current
     if (t.t < 1 && knob.current) {
       t.t = Math.min(1, t.t + Math.min(dt, 0.1) / TURN_S)
@@ -163,27 +229,25 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
       moving = true
     }
     const now = performance.now() / 1000
-    drops.current.forEach((d, k) => {
-      const m = cupCharms.current[k]
-      if (!m || !d) return
-      const s = (now - d.born) / FALL_S
-      if (s < 0) {
-        m.visible = false
-        moving = true
-        return
-      }
-      m.visible = true
-      if (s >= 1) {
-        m.position.copy(d.to)
-        m.rotation.set(0, d.rot, 0)
-        return
-      }
-      // Out of the chute, over the lip and down into the cup, with a small settle at the end.
-      const e = s * s
-      m.position.set(d.to.x * s, CHUTE_Y + (d.to.y - CHUTE_Y) * e + Math.sin(Math.PI * s) * 0.12, BASE_Z + BASE_R + (d.to.z - BASE_Z - BASE_R) * s)
-      m.rotation.set(s * 4, d.rot + s * 2, s * 3)
+    // One a frame at most, so even a slow frame rate drops them one after another.
+    if (s.pending.length > 0 && s.pending[0].at <= now) {
+      s.pending.shift()
+      launch()
+    }
+    if (s.pending.length > 0) moving = true
+    const step = Math.min(dt, 0.1)
+    if (stepWorld(s.globe, step)) moving = true
+    if (stepWorld(s.cup, step)) moving = true
+    s.cup.bodies.forEach((b, k) => {
+      const pose = s.cupPoses[k]
+      if (pose.tumble === 0) return
+      // Turning over in the air, then easing back to lie flat once it is in the cup.
+      pose.tumble = b.entered ? Math.max(0, pose.tumble - step * 7) : pose.tumble + step * 5
+      if (b.asleep) pose.tumble = 0
       moving = true
     })
+    if (globeMesh.current) writeInstances(globeMesh.current, s.globe.bodies, s.globePoses)
+    if (cupMesh.current) writeInstances(cupMesh.current, s.cup.bodies, s.cupPoses)
     if (moving) state.invalidate()
   })
 
@@ -193,30 +257,18 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
       <mesh position={[0, 0.7, 0.05]} visible={false} onPointerDown={onDown}>
         <cylinderGeometry args={[0.5, 0.5, 1.45, 12]} />
       </mesh>
-      <group position={[0, 0, BASE_Z]}>
-        <mesh geometry={BASE_GEOMETRY} material={PLASTIC} raycast={NO_RAYCAST} castShadow />
-        <group position={[0, GLOBE_Y - TRAY_TOP, 0]}>
-          <instancedMesh ref={fill} args={[CHARM_GEOMETRY[kind], CHARM_MATERIAL[kind], IN_GLOBE]} raycast={NO_RAYCAST} />
-          <mesh geometry={GLOBE_GEOMETRY} material={GLASS} raycast={NO_RAYCAST} renderOrder={2} />
-          <mesh geometry={LID_GEOMETRY} material={PLASTIC} position={[0, GLOBE_R + 0.015, 0]} raycast={NO_RAYCAST} />
-        </group>
-        <mesh ref={knob} geometry={KNOB_GEOMETRY} material={PLASTIC} position={[0, KNOB_Y - TRAY_TOP, BASE_R * 0.92 + 0.03]} raycast={NO_RAYCAST} castShadow />
-        <RoundedBox args={[0.17, 0.08, 0.06]} radius={0.02} position={[0, CHUTE_Y - TRAY_TOP, BASE_R * 0.93]} material={CHUTE_MATERIAL} raycast={NO_RAYCAST} />
-      </group>
+      <mesh geometry={BASE_GEOMETRY} material={BODY} position={[0, 0, BASE_Z]} raycast={NO_RAYCAST} castShadow />
+      <instancedMesh ref={globeMesh} args={[CHARM_GEOMETRY[kind], CHARM_MATERIAL[kind], IN_GLOBE]} raycast={NO_RAYCAST} frustumCulled={false} />
+      <mesh geometry={GLOBE_GEOMETRY} material={GLASS} position={[0, GLOBE_Y, BASE_Z]} raycast={NO_RAYCAST} renderOrder={2} />
+      <mesh geometry={LID_GEOMETRY} material={BODY} position={[0, GLOBE_Y + GLOBE_R + 0.015, BASE_Z]} raycast={NO_RAYCAST} />
+      <mesh ref={knob} geometry={KNOB_GEOMETRY} material={KNOB} position={[0, KNOB_Y, BASE_Z + BASE_R * 0.92 + 0.03]} raycast={NO_RAYCAST} castShadow />
+      {/* The chute: a short spout under the knob, with a dark mouth the charms come out of. */}
+      <RoundedBox args={[0.2, 0.09, 0.1]} radius={0.03} position={[0, CHUTE_Y, CHUTE_Z - 0.04]} material={CHUTE_MATERIAL} raycast={NO_RAYCAST} castShadow />
+      <mesh position={[0, CHUTE_Y, CHUTE_Z + 0.012]} material={MOUTH_MATERIAL} raycast={NO_RAYCAST}>
+        <planeGeometry args={[0.13, 0.045]} />
+      </mesh>
       <mesh geometry={CUP_GEOMETRY} material={CUP_MATERIAL} position={[0, 0, CUP_Z]} raycast={NO_RAYCAST} renderOrder={2} />
-      {restAt.slice(0, inCup).map((r, k) => (
-        <mesh
-          key={k}
-          ref={(m) => {
-            cupCharms.current[k] = m
-          }}
-          geometry={CHARM_GEOMETRY[kind]}
-          material={CHARM_MATERIAL[kind]}
-          position={r.to}
-          rotation={[0, r.rot, 0]}
-          raycast={NO_RAYCAST}
-        />
-      ))}
+      <instancedMesh ref={cupMesh} args={[CHARM_GEOMETRY[kind], CHARM_MATERIAL[kind], MAX_CHARMS]} raycast={NO_RAYCAST} frustumCulled={false} castShadow />
     </group>
   )
 }
@@ -243,12 +295,13 @@ export function Dispensers() {
   const cup = useBuild((s) => s.build.cup)
   const size = useThree((s) => s.size)
   const layout = shelfLayout(size.width / size.height)
+  const counts = useMemo(() => CHARM_KINDS.map((k) => cup.filter((c) => c === k).length), [cup])
   // A little bigger than life, so the shelf fills the view like the other toys.
   return (
     <group scale={layout.scale}>
       <RoundedBox args={[layout.trayW, TRAY_TOP, layout.trayD]} radius={0.035} smoothness={3} position={[0, TRAY_TOP / 2, 0]} material={TRAY_MATERIAL} raycast={NO_RAYCAST} castShadow receiveShadow />
       {CHARM_KINDS.map((kind, i) => (
-        <Dispenser key={kind} kind={kind} index={i} spot={layout.spots[i]} inCup={cup.filter((c) => c === kind).length} />
+        <Dispenser key={kind} kind={kind} index={i} spot={layout.spots[i]} inCup={counts[i]} />
       ))}
     </group>
   )
