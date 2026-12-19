@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Analytics } from '@vercel/analytics/react'
 import { Stage } from './scene/Stage'
 import { ToyView } from './scene/ToyView'
 import { floorFor, TOY_META } from './lib/toys'
@@ -80,6 +81,8 @@ export function App() {
       <footer className="bottom">
         <Dock />
       </footer>
+      {/* Vercel Web Analytics: cookieless page views, only sent from the deployed site. */}
+      <Analytics />
     </div>
   )
 }
