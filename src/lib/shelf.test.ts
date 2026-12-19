@@ -20,8 +20,8 @@ describe('shelf layout', () => {
       }
       expect(l.floor.hx + l.floor.r).toBeCloseTo((l.trayW / 2) * l.scale, 0)
       expect(l.floor.hz + l.floor.r).toBeCloseTo((l.trayD / 2) * l.scale, 0)
-      // The scaled shelf fits the 5-unit-wide view the camera frames.
-      expect(l.trayW * l.scale).toBeLessThanOrEqual(5.5)
+      // The scaled shelf fits the view the camera frames (5 units tall, wider on wide screens).
+      expect(l.trayW * l.scale).toBeLessThanOrEqual(Math.max(5.5, 5 * aspect))
     }
   })
 })

@@ -12,7 +12,7 @@ import { Backdrop } from './Backdrop'
 const FOV = 35
 const ELEVATION = THREE.MathUtils.degToRad(50)
 const FIT_W = 5.0
-const FIT_H = 5.0
+const FIT_H = 4.0
 const LOOK_AT = new THREE.Vector3(0, 0.3, 0)
 
 /** Pixels the UI takes at the top (wordmark, sound) and bottom (hint, controls, dock), per toy. */
