@@ -31,8 +31,8 @@ export const MAX_CHARMS = 12
  * Once the cups are full the build moves on to the material by itself: after the last charms have
  * dropped and settled (DISPENSE_SETTLE_MS), and a short beat more (AUTO_ADVANCE_MS).
  */
-export const DISPENSE_SETTLE_MS = 900
-export const AUTO_ADVANCE_MS = 600
+export const DISPENSE_SETTLE_MS = 450
+export const AUTO_ADVANCE_MS = 400
 /** At most this many shakes of glitter. */
 export const MAX_SPRINKLES = 14
 /** Flakes per shake of glitter. */

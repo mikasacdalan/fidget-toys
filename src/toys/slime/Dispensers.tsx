@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
-import { CHARM_KINDS, dispenseCount, MAX_CHARMS, rng, type CharmKind } from '../../lib/diySlime'
+import { CHARM_KINDS, MAX_CHARMS, rng, type CharmKind } from '../../lib/diySlime'
 import { aimAt, body, settle, stepWorld, wakeAll, type Body, type Cup, type Globe, type World } from '../../lib/charmFall'
 import { shelfLayout } from '../../lib/shelf'
 import { play, playAny } from '../../audio/sounds'
@@ -39,8 +39,10 @@ const IN_GLOBE = 22
 const SCALE = 1.25
 /** A knob turn takes this long; the dropped charms leave the chute this far apart. */
 const TURN_S = 0.32
-const DROP_DELAY_S = 0.16
-const DROP_STAGGER_S = 0.14
+const DROP_DELAY_S = 0.05
+const DROP_STAGGER_S = 0.07
+/** Charm-drop sounds, recorded: beads poured onto slime. */
+const DROP_SOUNDS = ['charm-drop-1', 'charm-drop-2', 'charm-drop-3'] as const
 
 const BASE_GEOMETRY = (() => {
   const pts: THREE.Vector2[] = [new THREE.Vector2(0, 0)]
@@ -149,13 +151,13 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
   const turn = useRef({ from: 0, to: 0, t: 1 })
   const globeMesh = useRef<THREE.InstancedMesh>(null)
   const cupMesh = useRef<THREE.InstancedMesh>(null)
-  const sim = useRef<null | { globe: World; globePoses: Pose[]; cup: World; cupPoses: Pose[]; pending: Pending[]; rand: () => number }>(null)
+  const sim = useRef<null | { globe: World; globePoses: Pose[]; cup: World; cupPoses: Pose[]; pending: Pending[]; rand: () => number; heard: WeakSet<Body> }>(null)
   const seen = useRef(0)
 
   /** A fresh, full globe and an empty cup. */
   const reset = () => {
     const g = fillGlobe(kind, index * 97 + 13)
-    sim.current = { globe: g.world, globePoses: g.poses, cup: { box: CUP_BOX, bodies: [] }, cupPoses: [], pending: [], rand: rng(index * 31 + 5) }
+    sim.current = { globe: g.world, globePoses: g.poses, cup: { box: CUP_BOX, bodies: [] }, cupPoses: [], pending: [], rand: rng(index * 31 + 5), heard: new WeakSet() }
     seen.current = 0
   }
   if (!sim.current) reset()
@@ -176,7 +178,7 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
     const a = s.rand() * Math.PI * 2
     const r = Math.sqrt(s.rand()) * 0.09
     const to: [number, number, number] = [Math.cos(a) * r, CUP_H * 0.45, CUP_Z + Math.sin(a) * r]
-    s.cup.bodies.push(body(from, rx, ry, aimAt(from, to, 0.5)))
+    s.cup.bodies.push(body(from, rx, ry, aimAt(from, to, 0.6)))
     const pose = newPose(s.rand, kind)
     pose.tumble = 2 + s.rand() * 2
     s.cupPoses.push(pose)
@@ -206,9 +208,7 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
     turn.current = { from: knob.current?.rotation.z ?? t.to, to: t.to - (Math.PI * 2) / 5, t: reduced ? 1 : 0 }
     if (reduced && knob.current) knob.current.rotation.z = turn.current.to
     play('knob-click', 0.7)
-    const n = dispenseCount(useBuild.getState().build)
     send({ type: 'dispense', kind })
-    if (n > 0) window.setTimeout(() => playAny(['charm-clatter-1', 'charm-clatter-2'], 0.5), reduced ? 0 : (DROP_DELAY_S + 0.35) * 1000)
     invalidate()
   }
   useDispenseKey(index, dispense)
@@ -239,6 +239,11 @@ function Dispenser({ kind, index, inCup, spot }: { kind: CharmKind; index: numbe
     if (stepWorld(s.globe, step)) moving = true
     if (stepWorld(s.cup, step)) moving = true
     s.cup.bodies.forEach((b, k) => {
+      // Each charm is heard as it lands in the cup.
+      if (b.entered && !s.heard.has(b) && b.p[1] < CUP_H * 0.7) {
+        s.heard.add(b)
+        playAny(DROP_SOUNDS, 0.45, (spot[0] / 2.4) * 0.6)
+      }
       const pose = s.cupPoses[k]
       if (pose.tumble === 0) return
       // Turning over in the air, then easing back to lie flat once it is in the cup.

@@ -32,7 +32,8 @@ export type Container = Cup | Globe
 
 export type World = { bodies: Body[]; box: Container }
 
-export const GRAVITY = 9.8 * 0.35
+/** Brisk gravity for the scene's scale, so a dropped charm lands in about a quarter of a second. */
+export const GRAVITY = 9.8 * 0.9
 /** Fraction of speed kept off a bounce. */
 const BOUNCE = 0.3
 /** Sliding charms lose this share of their speed a second while touching something. */
