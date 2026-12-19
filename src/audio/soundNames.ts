@@ -24,5 +24,14 @@ export const SOUND_NAMES = [
   'charm-clatter-1',
   'charm-clatter-2',
   'glitter-shake',
+  'drag-glossy',
+  'drag-butter',
+  'drag-crunchy',
+  'base-plop',
+  'stir',
 ] as const
+
+/** Sounds that play as seamless loops, held and adjusted while something moves. */
+export const LOOP_NAMES = ['spin-loop', 'drag-glossy', 'drag-butter', 'drag-crunchy'] as const
+export type LoopName = (typeof LOOP_NAMES)[number]
 export type SoundName = (typeof SOUND_NAMES)[number]
