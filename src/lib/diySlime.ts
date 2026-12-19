@@ -453,7 +453,7 @@ export function buildFromSaved(s: SavedSlime): Build {
 }
 
 const STEP_HINT: Record<Step, string> = {
-  charms: 'turn a knob',
+  charms: '',
   material: 'pick a base',
   toppings: 'tap or hold to add',
   play: 'press and pull',
@@ -470,5 +470,6 @@ export function slimeHint(b: Build, playSeen: boolean): { text: string; visible:
     toppings: b.placed.length + b.sprinkles.length + b.drizzles.length > 0,
     play: playSeen,
   }[b.step]
-  return { text: STEP_HINT[b.step], visible: !used }
+  const text = STEP_HINT[b.step]
+  return { text, visible: text !== '' && !used }
 }

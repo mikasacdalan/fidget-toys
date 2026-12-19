@@ -260,7 +260,7 @@ describe('saved slime', () => {
 describe('slime hint', () => {
   it('follows the step and fades once the step is used', () => {
     let b = createBuild()
-    expect(slimeHint(b, false)).toEqual({ text: 'turn a knob', visible: true })
+    expect(slimeHint(b, false)).toEqual({ text: '', visible: false })
     b = reduceBuild(b, { type: 'dispense', kind: 'star' })
     expect(slimeHint(b, false).visible).toBe(false)
     b = reduceBuild(b, { type: 'next' })

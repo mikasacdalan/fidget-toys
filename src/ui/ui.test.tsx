@@ -69,9 +69,8 @@ describe('Hint', () => {
 
   it('follows the slime build step', () => {
     render(<Hint />)
-    expect(screen.getByText('turn a knob')).toHaveAttribute('data-visible', 'true')
+    expect(screen.queryByText('turn a knob')).toBeNull()
     act(() => useBuild.getState().send({ type: 'dispense', kind: 'star' }))
-    expect(screen.getByText('turn a knob')).toHaveAttribute('data-visible', 'false')
     act(() => useBuild.getState().send({ type: 'next' }))
     expect(screen.getByText('pick a base')).toHaveAttribute('data-visible', 'true')
   })
